@@ -20,7 +20,7 @@
 \department{Informatikos katedra}
 \papertype{Aprašas}
 
-\title{Multiprograminė operacinė sistema}
+\title{Multiprograminė OS}
 
 \status{3 kurso 1 grupės studentai}
 \author{Tomas Grigonis}
@@ -37,7 +37,266 @@
 
 \tableofcontents
 
-\section{Skyrius}
+\section{Procesai}
+\textbf{Procesas} – tai vykdoma programa, kartu su esamomis registrų reikšmėmis ir savo kintamaisiais. Kiekvienas procesas turi savo virtualų procesorių Žiūrėti. Veiklumo stadiją apibūdina proceso aprašas – deskriptorius. Apraše ir yra laikomi visi procesui reikalingi parametrai, kaip virtualaus procesoriaus registrų reikšmės, ar jam reikalingi kintamieji. \\
+
+\textbf{Procesų aprašai} – dinaminiai objektai. Tai reiškia, kad jie gali būti sukurti ar sunaikinti jau sistemos veikimo metu. Procesus kuria procesai, iš to seka, kad turi būti vienas pagrindinis procesas, kuris sukurs visus kitus.
+Procesai skirstomi į vartotojiškus ir sisteminius. Sisteminių procesų paskirtis – aptarnauti vartotojiškus. Tuo tarpu vartotojiško proceso paskirtis yra vykdyti vartotojo programą.
+
+\subsection{Procesų būsenos}
+Procesas gali gauti procesorių tik tada, kai jam netrūksta jokio kito resurso. Procesas gavęs procesorių tampa vykdomu. Procesas, esantis šioje būsenoje, turi procesorių, kol sistemoje neįvyksta pertraukimas arba einamasis procesas nepaprašo kokio nors resurso (pavyzdžiui, prašydamas įvedimo iš klaviatūros). Procesas blokuojasi priverstinai (nes jis vis tiek negali tęsti savo darbo be reikiamo resurso). Tačiau, jei procesas nereikalauja jokio resurso, iš jo gali būti atimamas procesorius, pavyzdžiui, vien tik dėl to, kad pernelyg ilgai dirbo. Tai visiškai skirtinga būsena nei blokavimasis dėl resurso (neturimas omeny resursas - procesorius). Skiriame šias procesų būsenas:
+\begin{itemize}
+    \item Vykdomas - turi procesorių
+    \item Blokuotas - prašo resurso (išskyrus procesorių)
+    \item Pasiruošęs – vienintelis trūkstamas resursas yra procesorius
+    \item Sustabdytas – kito proceso sustabdytas procesas. 
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/proceso rysiai.png} % diagrama
+    \caption{Proceso būsenos ir ryšiai tarp jų}
+    \label{fig:placeholder}
+\end{figure}
+
+\begin{enumerate}
+    \item Vykdomas procesas blokuojasi jam prašant ir negavus resurso.
+    \item Vykdomas procesas tampa pasiruošusiu atėmus iš jo procesorių dėl kokios nors priežasties (išskyrus resurso negavimą).
+    \item Blokuotas procesas tampa pasiruošusiu, kai yra suteikiamas reikalingas resursas.
+    \item Pasiruošę procesai varžosi dėl procesoriaus. Gavęs procesorių procesas tampa vykdomu.
+    \item Procesas gali tapti sustabdytu blokuotu, jei einamasis procesas jį sustabdo, kai jis jau ir taip yra blokuotas.
+    \item Procesas tampa blokuotu iš blokuoto sustabdyto, jei einamasis procesas nuima būseną sustabdytas.
+    \item Procesas gali tapti pasiruošusiu sustabdytu, jei einamasis procesas jį sustabdo, kai jis yra pasiruošęs.
+    \item Procesas tampa pasiruošusiu iš pasiruošusio sustabdyto, jei einamasis procesas nuima būseną sustabdytas.
+    \item Procesas tampa pasiruošusiu sustabdytu iš blokuoto sustabdyto, jei procesui yra suteikiamas jam reikalingas resursas.
+\end{enumerate}
+
+\subsubsection{Planuotojas}
+Planuotojas kviečiamas kai norima pakeisti einamąjį procesą kitu (susiklosčius tinkamoms aplinkybėms einamasis procesas gali ir nepasikeisti, ypač, jei jo prioritetas aukštas). Procesai turi prioritetus nuo 1 iki 100. 1 – tai pati žemiausia proceso svarba, tuo tarpu 100 – pati aukščiausia. Procesas, turintis didesnį prioritetą, atsiduria arčiau procesų sąrašo pradžios. Visi procesų sąrašai yra rūšiuojami pagal proceso prioritetą, ir arčiau pradžios esantis procesas turi didesnę galimybę tapti vykdomu (pasiruošusių procesų sąrašo atveju) arba pasiruošusiu (blokuotų procesų sąrašo atveju). Kiekvieną kartą procesui gavus procesorių, jo prioritetas sumažinamas vienetu. Sisteminiai procesai turi didesnį prioritetą už vartotojiškus. Pasiruošusių procesų visada yra, nes turimas mažo prioriteto Idle procesas.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\linewidth]{doc/OS/nuotraukos/planuoto schema.png} % diagrama
+    \caption{Planuotojo schema}
+    \label{fig:placeholder}
+\end{figure}
+
+Pirmas planuotojo žingsnis yra einamojo proceso būsenos tikrinimas. Jei einamasis procesas nėra blokuotas, jis įtraukiamas į pasiruošusių procesų sąrašą. Iš pasiruošusių procesų sąrašo imamas pirmasis sąrašo elementas - proceso aprašas. Tai bus procesas su aukščiausiu prioritetu. Sekantis žingsnis – valdymo perdavimas. Proceso apraše laikoma virtualaus procesoriaus būsena priskiriama realiam procesoriui, išsaugoma einamojo proceso aplinka, užkraunama pasirinktojo proceso aplinka. Naujasis procesas pažymimas pažymimas kaip einamasis. Pakeistoje proceso aplinkoje bus ir grįžimo į naująjį einamąjį procesą adresas. Baigdama savo darbą, planuotojo funkcija grįš ne ten, iš kur atėjo, o ten, kur rodo užkrauta einamojo proceso aplinka.
+
+\subsection{Procesų primityvai}
+Procesų primityvų paskirtis – pateikti vienodą ir paprastą vartotojo sąsają darbui su procesais. Darbui su procesais skirti 4 primityvai:
+\begin{enumerate}
+    \item \textbf{Kurti procesą.} Šiam primityvui perduodama nuoroda į jo tėvą, jo pradinė būsena, prioritetas, perduodamų elementų sąrašas ir išorinis vardas. Pačio primityvo viduje vyksta proceso kuriamasis darbas. Jis yra registruojamas bendrame procesų sąraše, tėvo-sūnų sąraše, skaičiuojamas vidinis identifikacijos numeris, sukuriamas jo vaikų procesų sąrašas (tuščias), sukurtų resursų sąrašas ir t.t.
+    \item \textbf{Naikinti procesą.} Pradedama naikinti proceso sukurtus resursus ir vaikus. Vėliau išmetamas iš tėvo sukurtų procesų sąrašo. Toliau išmetamas iš bendro procesų sąrašo ir, jei reikia, iš pasiruošusių procesų sąrašo. Galiausiai naikinami visi jam perduoti resursai ir proceso deskriptorius yra sunaikinamas.
+    \item \textbf{Stabdyti procesą.} Keičiama proceso būsena iš blokuotos į blokuotą sustabdytą arba iš pasiruošusios į pasiruošusią sustabdytą. Einamasis procesas stabdomas tampa pasiruošusiu sustabdytu.
+    \item \textbf{Aktyvuoti procesą.} Keičiama proceso būsena iš blokuotos sustabdytos į blokuotą, ar pasiruošusios sustabdytos į pasiruošusią. Pastaba: Procesai labai aktyviai naudojasi resurso primityvais "prašyti resurso" ir "atlaisvini resursą". Nereikia jų painioti su procesų primityvais. Kiekvieno primityvo programos gale yra kviečiamas planuotojas. 
+\end{enumerate}
+
+\subsection{Sisteminiai ir vartotojiški procesai}
+\textbf{Sisteminis procesas} – tai procesas, atliekantis tam tikras sistemines funkcijas, pavyzdžiui, vartotojiško proceso palaikymą. Vartotojiškas procesas skirtas vartotojo užduočiai atlikti. Sisteminiai procesai yra kuriami paleidžiant sistemą, o naikinami – naikinant sistemą. Taigi visą sistemos gyvavimo laiką jie yra pasiruošę dirbti jiems skirtą darbą. Paprastai paleidus sistemą, visi sisteminiai procesai anksčiau ar vėliau užsiblokuoja. Bet tai nereiškia, kad jie yra neveiklūs. Jie laukia, kol jie galės atlikti savo darbą, kuris paprastai būna susijęs su vartotojiška užduotimi. Pavyzdžiui, atėjus signalui iš vartotojo sąsajos apie naują užduotį, yra atlaisvinamas tam tikras resurso elementas. Jo dėka atsiblokuoja vienas iš sisteminių procesų, kuris nuveikia tam tikrą darbą ir atlaisvina vieną ar kelis resursus. Taigi, sisteminiai procesai vienas po kito atsiblokuoja, kol galų gale sukuriama vartotojo užduotis. Vartotojo užduočiai baigus darbą, neužsiblokavę procesai ne už ilgo užsiblokuoja, ir vėl prasideda laukimas. Vartotojiški procesai yra sukuriami sisteminių procesų jau veikiant sistemai. Kartu su vartotojišku procesu gali būti sukurti vienas ar keli sisteminiai procesai, skirti aptarnauti vartotojišką procesą.
+
+\section{Resursai}
+Resursas yra tai, dėl ko varžosi procesai. Dėl resursų trūkumo procesai blokuojasi, gavę reikiamą resursą, procesai tampa pasiruošusiais. Resursus galima skirstyti į:
+\begin{itemize}
+    \item \textbf{Statinius resursus.} Kuriami sistemos kūrimo metu. Tai mašinos resursai, tokie kaip procesorius, atmintis ar kiti resursai, kurie sistemos veikimo metu nėra naikinami. Šie resursai gali būti laisvi, kai nė vienas procesas jų nenaudoja, arba ne, kada juos naudoja vienas ar keli, jei tą resursą galima skaldyti, procesai.
+    \item \textbf{Dinaminius resursus.} Kuriami ir naikinami sistemos darbo metu. Šie resursai naudojami kaip pranešimai. Kartu su jais gali ateiti naudinga informacija. Kartais šio tipo resursas pats yra pranešimas. Pavyzdžiui, esantis laisvas kanalo resursas žymi, kad bet kuris procesas gali naudotis kanalu. Jei jo nėra, procesas priverstas laukti, kol šis resursas taps prieinamu (bus atlaisvintas).
+\end{itemize}
+Resursas iš tikrųjų tėra tik aprašas (deskriptorius) ir nuoroda į resurso elementus. Prašyti resurso – tai prašyti resurso elemento.
+
+\begin{table}[H]
+    \centering
+    \caption{Turimų resursų lentelė}
+    \label{tab:resursai}
+    \small
+    \begin{tabular}{|p{6cm}|p{2cm}|p{3.5cm}|p{3.5cm}|}
+        \hline
+        Pavadinimas & Tipas & Kuria, atlaisvina & Blokuoja \\
+        \hline
+        Procesorius & Statinis & Įjungiant kompiuterį & Visi \\
+        MOS pabaiga & Dinaminis & Išorinė aplinka & StartStop \\
+        Iš vartotojo sąsajos & Statinis & StartStop & ReadFromInterface \\
+        Supervizorinė atmintis & Statinis & StartStop & ReadFromInterface \\
+        Užduotis supervizorinėje atmintyje & Dinaminis & ReadFromInterface & JCL \\
+        Užduoties vykdymo parametrai supervizorinėje atmintyje & Dinaminis & JCL & JobToSwap \\
+        Eilutė atmintyje & Dinaminis & JCL & PrintLine \\
+        Išorinė atmintis & Statinis & StartStop, JobGovernor & JobToSwap \\
+        Kanalų įrenginys & Statinis & StartStop, JobToSwap, Loader, PrintLine & JobToSwap, JobGovernor, PrintLine \\
+        Užduotis būgne & Dinaminis & JobToSwap, JobGovernor & MainProc \\
+        Pakrovimo paketas & Dinaminis & JobGovernor & Loader \\
+        Iš Loader & Dinaminis & Loader & JobGovernor \\
+        Vartotojo atmintis & Statinis & JobGovernor & JobGovernor \\
+        Pakrovimo paketas & Dinaminis & JobGovernor & Loader \\
+        Iš interrupt & Dinaminis & Interrupt & JobGovernor \\
+        Neegzistuojantis & Dinaminis & - & JobGovernor \\
+        Pertraukimas & Dinaminis & Virtual Machine & Interrupt \\
+        \hline
+    \end{tabular}%
+\end{table}
+
+\subsection{Resurso primityvai}
+Resursas turi keturis primityvus:
+\begin{itemize}
+ \item \textbf{Kurti resursą.} Resursus kuria tik procesas. Resurso kūrimo metu perduodami kaip parametrai: nuoroda į proceso kūrėją, resurso išorinis vardas. Resursas kūrimo metu yra: pridedamas prie bendro resursų sąrašo, pridedamas prie tėvo suskurtų resursų sąrašo, jam priskiriamas unikalus vidinis vardas, sukuriamas resurso elementų sąrašas ir sukuriamas
+ laukiančių procesų sąrašas.
+ \item \textbf{Naikinti resursą.} Resurso deskriptorius išmetamas iš jo tėvo sukurtų resursų sąrašo, naikinamas jo elementų sąrašas, atblokuojami procesai, laukiantys šio resurso, išmetamas iš bendro resursų sąrašo, ir, galiausiai naikinamas pats deskriptorius.
+ \item \textbf{Prašyti resurso.} Šį primityvą kartu su primityvu "atlaisvinti resursą" procesai naudoja labai dažnai. Procesas, iškvietęs šį primityvą, yra užblokuojamas ir įtraukiamas į to resurso laukiančių procesų sąrašą. Sekantis šio primityvo žingsnis yra kviesti resurso
+paskirstytoją.
+ \item \textbf{Atlaisvinti resursą.} Šį primityvą kviečia procesas, kuris nori atlaisvinti jam nereikalingą resursą arba tiesiog perduoti pranešimą ar informaciją kitam procesui. Resurso elementas, primityvui perduotas kaip funkcijos parametras, yra pridedamas prie resurso elementų sąrašo. Šio primityvo pabaigoje yra kviečiamas resursų paskirstytojas.
+\end{itemize}
+
+\subsection{Resursų paskirstytojas}
+Kaip kad procesorius yra skirstomas planuotojo, kiekvienas resursas taipogi yra skirstomas tam tikro paskirstytojo. Prašydamas resurso ar norėdamas jį atlaisvinti, procesas kreipiasi į atitinkamą resursų paskirstytoją, kuris privalo jį aptarnauti. Resursų paskirstytojo paskirtis – suteikti paprašytą resurso elementų kiekį procesui. Resurso paskirstytojas peržvelgia visus laukiančius šio resurso procesų sąrašą, ir, sutikęs galimybę aptarnauti procesą, perduoda jam reikalingus resurso elementus ir pažymi jį pasiruošusiu. Paskirstytojo pabaigoje yra iškviečiamas planuotojas.
+
+\subsection{Procesų paketas}
+Užduoties keliui palaikyti bus naudojami šie procesai:
+\begin{itemize}
+    \item StartStop – šakninis procesas, sukuriantis bei naikinantis sisteminius procesus ir resursus.
+    \item ReadFromInterface – užduoties nuskaitymo iš įvedimo srauto procesas
+    \item JCL – užduoties programos, jos antraštės išskyrimas iš užduoties, ir jų organizavimas kaip resursus..
+    \item JobToSwap – užduoties patalpinimas išorinėje atmintyje
+    \item MainProc – Procesas valdantis JobGorvernor procesus.
+    \item JobGorvernor – virtualios mašinos proceso tėvas, tvarkantis virtualios mašinos proceso darbą
+    \item Loader – iš išorinės atminties duomenys perkeliami į vartotojo atmintį
+    \item Virtual Machine – procesas atsakantis už vartotojiškos programos vykdymą.
+    \item Interrupt – procesas, apdorojantis virtualios mašinos pertraukimą sukėlusią situaciją.
+    \item PrintLine – į išvedimo įrenginį pasiunčiama eilutė iš supervizorinės atminties.
+\end{itemize}
+Beveik visi procesai yra sukuriami sistemos darbo pradžioje proceso StartStop. StartStop nekuria tik 2 procesų – JobGorvernor (kiekvienai naujai vartotojo užduočiai MainProc kuria po naują procesą JobGorvernor) ir VirtualMachine, kurį kuria JobGorvernor
+
+\subsection{Procesas StartStop}
+Šis procesas atsakingas už sistemos darbo pradžią ir pabaigą. Įjungus kompiuterį šis procesas pasileidžia automatiškai. Šio proceso paskirtis – sisteminių procesų ir resursų kūrimas.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{doc/OS/nuotraukos/StartStop.png} % diagrama
+    \caption{Procesas StartStop}
+    \label{fig:placeholder}
+\end{figure}
+
+Procesas StartStop, gavęs procesorių, savo darbą pradeda sukurdamas visus sisteminius resursus (1). Laikoma, kad procesoriaus resurso kurti nereikia, jis kuriamas ir naikinamas įjungiant ir išjungiant kompiuterį. Sukūręs resursus, StartStop kuria permanentinius procesus (2), t.y. tuos procesus, kurie bus aktyvūs visą MOS gyvavimo laiką. T. y.: ReadFromInterface, JCL, JobToSwap, Loader, MainProc, Interrupt ir PrintLine. % ?
+
+Sekantis StartStop etapas yra prašyti resurso "MOS pabaiga"(3). Šioje vietoje StartStop blokuojasi ir laukia kol bus atlaisvintas pranešimas apie MOS darbo pabaigą. Priklausomai nuo prioriteto anksčiau ar vėliau StartStop bus atblokuotas ir tęs darbą. Sekantis etapas yra sisteminių procesų naikinimas (4). Jeigu procesų primityvas "naikinti procesą" yra realizuotas korektiškai, bus sunaikinti visi sistemoje esantys procesai (t.y. StartStop vaikų vaikai ir t.t.). Galiausiai yra naikinami sisteminiai resursai (5). Tuo MOS darbas ir pasibaigia.
+
+\subsection{Procesas ReadFromInterface}
+Šį procesą kuria ir naikina procesas StartStop. Šio proceso paskirtis – gavus informaciją iš įvedimo srauto ir atlikus pirminį jos apdorojimą, atiduoti informaciją tolesniam apdorojimui, kurį atliks procesas JCL. Proceso schema pateikta 4 diagramoje. ReadFromInterface pirmasis žingsnis – laukti įvedimo srauto (1). Realizuojant modelį reikėtų nuspręsti, kas įvedimo sraute turi ateiti. Realizuotame projekte įvedimo srautu ateina išorinio (modelio atžvilgiu) failo pavadinimas, kuriame ir yra vartotojiška programa.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/readfrominterface.png} % diagrama
+    \caption{Procesas ReadFromInterface}
+    \label{fig:placeholder}
+\end{figure}
+
+Nors šiuo atveju vartotojiška programa atsiranda tarsi iš niekur (modelio išorės), tačiau realistiškesnis variantas reikalautų failų sistemos įvedimo modelyje. Taigi, antrasis etapas yra failo skaitymas ir skaidymas blokais (40 baitų). Apdorojimo rezultatas – blokų sąrašas yra laikomas supervizorinėje atmintyje, todėl mes jos prašome (3) ir kopijuojame blokus atmintin (4). Galiausiai yra sukuriamas ir atlaisvinamas resursas, skirtas procesui JCL, kuriame yra informacija apie blokų padėtį atmintyje (5). Proceso programa yra ciklinė, taigi, ReadFromInterface vėl užsiblokuoja laukdamas
+
+\subsection{Procesas JCL}
+Procesą JCL kuria ir naikina procesas StartStop. Proceso JCL paskirtis – gautus blokus iš ReadFromInterface suskirstyti į programos blokus, ir atidavus juos procesui JobToSwap, vėl blokuotis laukiant pranešimo iš ReadFromInterface.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/JCL.png} % diagrama
+    \caption{Procesas JCL}
+    \label{fig:placeholder}
+\end{figure}
+
+Procesas pradeda savo darbą blokuodamasis, laukdamas pranešimo iš ReadFromInterface. Sulaukus šio pranešimo, procesas pasiruošia darbui ir inicijuoja programos blokų sąrašą (2). Imamas pirmas blokas. Žiūrima ar pirmi 4 baitai teisingai nusako pirmos instruktijos adresą. Jei ne, yra kuriamas ir atlaisvinamas resursas "Eilutė atmintyje", su parametrais: eilute "Trūksta pirmos instrukcijos adreso vartotojo programoje" ir informacijos, kad ši eilutė yra supervizorinėje atmintyje (5). Atlaisvinęs pranešimą procesas vėl blokuojasi (1). Jei blokas yra korektiškas, atlaisvinamas programos antraštę, kaip parametrą, turintis resursas (6). Toliau yra pildomas programos blokų sąrašas tol, kol nesutinkamas \$ END blokas arba blokų nebėra (8, 9). Jei bloko \$ END nėra, elgiamasi kaip (5) žingsnyje tik keičiamas pranešimas į "Nėra \$ END bloko" (10, 11). Jei programų sąrašas yra tuščias(12), vėl elgiamės kaip (5) žingsnyje, tik pranešimas bus - "Nėra vartotojo programos"(14). Jei programos blokų sąrašas nėra tuščias, atlaisvinamas resursas, skirtas JobToSwap procesui su nuoroda į programos blokų sąrašą (13). Dabar JCL vėl blokuojasi laukdamas pranešimo iš ReadFromInterface (1).
+
+\subsection{Procesas JobToSwap}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/jobtoswap.png} % diagrama
+    \caption{Procesas JobToSwap}
+    \label{fig:placeholder}
+\end{figure}
+
+Šį procesą kuria procesas StartStop. Šio proceso paskirtis – perkelti užduoties programos blokus iš supervizorinės atminties į išorinę. Šio proceso schema pateikta 6 diagramoje. Procesas pradeda savo veiklą laukdamas pranešimo iš JCL proceso, kuriame bus programos antraštė(1), gavęs jį, laukia resurso su programos blokais. (2). Trečiu žingsniu procesas prašo tiek išorinės atminties takelių, kiek blokų yra vartotojo programoje (3). Šiame modelyje laikoma, kad jų yra dešimt. Toliau procesas blokuojasi laukdamas leidimo dirbti su kanalų įrenginiu (4), atblokuotas jis nustato kanalo duomenų perdavimo kryptį ir adresus bei įvykdo komandą XCHG (5). Tai kartojama kiekvienam blokui. Rezultate visa vartotojiška programa atsiduria išorinėje atmintyje.
+
+Atlaisvinęs pranešimą leidžiantį dirbti su kanalu(6) jis visus atlaisvina resursą skirtą procesui MainProc(6), kuriame laikomi visi išorinės atminties takelių numeriai, kuriuose yra laikoma vartotojo programa. Toliau procesas kartoja (1) žinsnį.
+
+\subsection{Procesas MainProc}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/MainProc.png} % diagrama
+    \caption{Procesas MainProc}
+    \label{fig:placeholder}
+\end{figure}
+
+Procesą MainProc kuria ir naikina procesas StartStop. Šio proceso paskirtis - kurti ir naikinti procesus JobGorvernor. Šis procesas pradeda savo veiklą prašydamas "Užduotis būgne" resurso, kurį atlaisvina procesas JobToSwap. arba JobGorvernor. Gavęs reikalingą resursą, MainProc žiūri ar jo vykdymo laikas nėra 0 (2). Nenulinė reikšmė – naujo JobGorvernor kūrimo ženklas (3), kai tuo tarpu nulinė reikšmė yra JobGorvernor naikinimo ženklas (4). Kurdamas JobGorvernor procesas suteikia jam "užduotis būgne" kaip pradinį resursą. Naikinamas būtent tas JobGorvernor, kuris atsiuntė "Užduotis būgne" resursą, su nuliniu vykdymo laiku. Atlikęs savo darbą MainProc vėl blokuojasi laukdamas "Užduotis būgne resurso".
+
+\subsection{Procesas Loader}
+Procesą Loader kuria ir naikina procesas StartStop. Šio proceso paskirtis – išorinėje atmintyje esančius blokus perkelti į vartotojo atmintį.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/Loader.png} % diagrama
+    \caption{Procesas Loader}
+    \label{fig:placeholder}
+\end{figure}
+
+Procesas Loader pradeda savo darbą laukdamas "Pakrovimo paketo" resurso (1). Pakrovimo pakete yra laikoma informacija apie išorinės atminties takelius, (ką reikės perkelti) ir vartotojo atminties takelius (kur reikės perkelti).Pakrovimo paketą šiame MOS modelyje siunčia JobGorvernor procesas. Gavęs šį resursą procesas blokuojasi laukdamas "Kanalų įrenginys" resurso (2). Toliau Loader dirba su kanalų įrenginiu. Nustatęs atitinkamus kanalo įrenginio registrus, jis įvykdo komandą XCHG kiekvienam takeliui (3). Vėliau "Kanalų įrenginio" resursas yra atlaisvinamas (4) ir sukuriamas bei atlaisvinamas pranešimas JobGorvernor apie darbo pabaigą. Pranešimas yra skiriamas būtent tam JobGorvernor, kuris atsiuntė "Pakrovimo paketo" resursą. Įvykdęs savo darbą procesas Loader vėl blokuojasi laukdamas "Pakrovimo paketas " resurso.
+
+\subsection{Procesas JobGovernor}
+Procesą JobGorvernor kuria procesas MainProc. Proceso JobGorvernor paskirtis – kurti, naikinti ir padėti procesui Virtuali
+mašina atlikti savo darbą. Padėti – tai atlikti veiksmus, kurių Virtuali mašina, procesoriui dirbant vartotojo režimu, nesugeba atlikti. Vienas JobGorvernor aptarnauja vieną virtualią mašiną. Procesas JobGorvernor pradeda darbą laukdamas varotojo atminties (1), kur bus perkelta vartotojo užduoties programa. Prašoma tiek takelių, kiek yra blokų. Gavęs "Vartotojo atmintis"
+resursą procesas atlaisvina resursą "Pakrovimo paketas" (2), skirtą Loader ir blokuojasi laukdamas pranešimo apie Loader darbo pabaigą(3). Perkėlus vartotojo užduoties programą į vartotojo atmintį, reikia atlaisvinti išorinę atmintį, kur ji buvo iki šiol(4). Dabar paprašoma dar vieno takelio vartotojo atminties, kur bus laikoma virtualios mašinos puslapių lentelė (5). Dabar
+puslapių lentelė yra užpildoma išskirtosios vartotojo atminties adresais. Dabar yra pasiruošta virtualios mašinos kūrimui, taigi sekantis žingsnis yra kurti procesą Virtuali mašina. Dabar JobGorvernor blokuosis(7) tol, kol negaus pranešimo iš proceso Interrupt apie įvykusį pertraukimą proceso Virtuali mašina metu.
+
+Gavęs pranešimą apie pertraukimą, JobGorvernor stabdo procesą Virtuali mašina(8). Yra tikrinama ar tai pertraukimas, stabdantis programą (PI, TI arba HALT) (9). Jei tai toks pertraukimas, naikinamas procesas "Virtuali mašina"(13), atlaisvinama jos užimta vartotojo atmintis (14) ir duodamas ženklas procesui MainProc apie tai, kad šis JobGorvernor jau baigė darbą ir turi būti sunaikintas. Ženklas - sukurtas ir atlaisvintas fiktyvus resursas "Užduotis būgne" su nuliniu vykdymo laiku (15). Kadangi šis procesas savo darbą jau baigė, tačiau dar nėra sunaikintas, jis blokuojasi laukdamas "Neegzistuojantis" resurso(16). Šio resurso
+JobGorvernor negaus, taigi jis blokuosis tol kol nebus sunaikintas.
+
+Anksčiau ar vėliau procesas MainProc gaus JobGorvernor atlaisvintą fiktyvų "Užduotis būgne" resursą ir sunaikins šį JobGorvernor procesą.
+
+Jeigu patikrinimas (9) rodo kad tai kitoks pertraukimas, laukiama resurso "kanalų įrenginys" šio pertraukimo apdorojimui (darbui su failais arba įvestimi/išvestimi).
+
+Atlikus šiuos veiksmus yra aktyvuojama virtuali mašina(12), ir procesas užsiblokuoja laukdamas "Iš Interrupt" resurso(12,7).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/JobGovernor.png} % diagrama
+    \caption{Procesas JobGovernor}
+    \label{fig:placeholder}
+\end{figure}
+
+\subsection{Procesas Virtual Machine}
+Procesą Virtuali mašina kuria ir naikina procesas JobGorvernor. Virtualios mašinos paskirtis yra vykdyti vartotojo užduoties programą. Procesų Virtuali mašina yra tiek, kiek yra procesų JobGorvernor.
+
+Virtualios mašinos darbo pradžioje procesorius yra perjungiamas į vartotojo režimą.(1). Vėliau vykdoma virtualaus procesoriaus komandų interpretatoriaus programa(2). Ši programa veikia tol, kol sistemoje neaptinkamas pertraukimas. Tada virtuali mašina išsaugoja savo procesoriaus būseną, perduodamas valdymas pertraukimą apdorosiančioms programoms. Apdorojus pertraukimą valdymui sugrįžus į virtualią mašiną, yra atlaisvinamas resursas "PertraukimasI, skirtas procesui Interrupt.(3) Procesas virtuali mašina turi mažą prioritetą, todėl procesorių visų pirma gaus procesas Interrupt, kuris identifikuos pertraukimą ir perduos informaciją JobGorvernor, kuris atlikęs nustatytus veiksmus, priklausomai nuo situacijos arba aptarnaus arba sunaikins procesą "Virtuali mašina".
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/virtual machine.png} % diagrama
+    \caption{Procesas Virtual Machine}
+    \label{fig:placeholder}
+\end{figure}
+
+\subsection{Procesas Interrupt}
+Procesą Interrupt kuria ir naikina procesas StartStop. Šio proceso paskirtis – reaguoti į pertraukimus, kilusius virtualios mašinos darbo metu. Procesas Interrupt savo darbo pradžioje laukia "Pertraukimas" resurso, kurį siunčia procesas virtuali mašina (1). Dabar procesas nustato pertraukimo tipą apklausinėdamas pertraukimo programų nustatytas sisteminių kintamųjų reikšmes(2). Yra kuriamas ir atlaisvinamas "IšInterrupt" resursas, kuris yra skirtas nustatytajam JobGorvernor procesui(4). Toliau procesas cikliškai blokuojasi vėl laukdamas "Pertraukimas" resurso. 
+
+Kiekviena virtuali mašina kūrimo metu laiko savo tėvo JobGorvernor identifikatorių. Kartu su pranešimu apie pertraukimą yra perduodamas ir tas identifikatorius, kurį Interrupt naudoja jam reikalingo JobGorvernor atskyrimui iš kitų (3).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/Interrupt.png} % diagrama
+    \caption{Procesas Interrupt}
+    \label{fig:placeholder}
+\end{figure}
+
+\subsection{Procesas PrintLine}
+Procesą PrintLine kuria ir naikina procesas StartStop. Šio proceso paskirtis – į išvedimo  srautą pasiųsti kokioje nors atmintyje esantį pranešimą.
+
+Proceso darbas prasideda blokavimusi dėl "Eilutė atmintyje" resurso(1).Šis resursas turi parametrą, nusakantį iš kurios atminties reikės pasiųsti eilutę į išvedimo srautą, bei atminties adresą, žymintį bloko numerį.Toliau procesas blokuojasi laukdamas leidimo dirbti su kanalų įrenginiu (2), atblokuotas jis nustato kanalo duomenų perdavimo kryptį ir adresą bei įvykdo komandą XCHG (3). Įvykdęs komandą, procesas atlaisvina pranešimą leidžiantį dirbti su kanalu(4). Procesas cikliškai blokuojasi pirmame savo žingsnyje – laukdamas "Eilutė atmintyje" resurso.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/PrintLine.png} % diagrama
+    \caption{Procesas PrintLine}
+    \label{fig:placeholder}
+\end{figure}
+
+
+
 
 \appendix  % Priedai
 % Prieduose gali būti pateikiama pagalbinė, ypač darbo autoriaus savarankiškai
