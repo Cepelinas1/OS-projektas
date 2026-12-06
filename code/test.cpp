@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <random>
 #include <iomanip>
+#include <memory>
 using namespace std;
 
 class RamManager {
@@ -65,12 +66,10 @@ Screen screen;
 HardDrive hardDrive;
 ChannelDevice channelDevice(ram, hardDrive, keyboard, screen);
 CPU cpu(ram, channelDevice, interruptHandler);
+RamManager ramManager;
 
 bool halted = false;
 int inputCount = 0;
-
-bool openFiles[16] = {};
-uint32_t filePositions[16] = {};
 
 VirtualMachine* activeVM = nullptr;
 
@@ -80,29 +79,23 @@ void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address) {
     }
 }
 
-int main(){
+std::unique_ptr<VirtualMachine> createVM(uint32_t name1, uint32_t name2){
     channelDevice.setCPU(cpu);
 
     // Assigning memory for VM
-    RamManager ramManager;
-
     uint16_t assignedBlocks[17];
 
     if(!ramManager.assign(assignedBlocks, 17)){
         cout << "RAN OUT OF MEMORY >:^O" << endl;
-        return 1;
+        return NULL;
     }
 
     // Set up VM and paging table
-    VirtualMachine vm(cpu, ram, assignedBlocks, hardDrive, channelDevice, openFiles, filePositions);
-    activeVM = &vm;
+    auto vm = std::make_unique<VirtualMachine>(cpu, ram, assignedBlocks, hardDrive, channelDevice);
 
-    cpu.PLR = vm.getPLR();
+    cpu.PLR = vm->getPLR();
 
     // Open program
-    uint32_t name1 = 0x494E504F; // INPO
-    uint32_t name2 = 0x55544558; // UTEX
-
     channelDevice.ST = 0;
     channelDevice.DT = 0;
     channelDevice.SB = name1;
@@ -116,13 +109,13 @@ int main(){
 
     if(fileID == UINT32_MAX){
         cout << "Program file not found." << endl;
-        return 1;
+        return NULL;
     }
 
     // Load program into supervisor memory
     if(size < 8 || size > 1024){
         cout << "Invalid program size." << endl;
-        return 1;
+        return NULL;
     }
 
     channelDevice.ST = ChannelDevice::DRIVE;
@@ -147,22 +140,75 @@ int main(){
     cpu.executeInstruction(instruction);
 
     // Initialize VM
-    cpu.IC = entryPoint * 4;
-    cpu.PLR = vm.getPLR();
+    vm->setIC(entryPoint * 4);
+
+    // cout << "\nPaging:\n";
+    // for(int i = 0; i < 17; i++){
+    //     cout << dec << "Virtual memory block " << i << " is User memory block " << assignedBlocks[i] << "\n";
+    // }
+
+    return vm;
+}
+
+int main(){
+    uint32_t name11 = 0x494E4C4F; // INLO
+    uint32_t name12 = 0x4F504558; // OPEX
+
+    uint32_t name21 = 0x494E504F; // INPO
+    uint32_t name22 = 0x55544558; // UTEX
+
+    uint32_t name31 = 0x46544553; // FTES
+    uint32_t name32 = 0x54534558; // TSEX
+
+    auto vm1 = createVM(name11, name12);
+    if(!vm1){
+        return 1;
+    }
+
+    auto vm2 = createVM(name21, name22);
+    if(!vm2){
+        return 1;
+    }
+
+    auto vm3 = createVM(name31, name32);
+    if(!vm3){
+        return 1;
+    }
+
+    VirtualMachine* vm = vm1.get();
+
+    cout << "\nPICK PROGRAM 1, 2 or 3 > ";
+    char input;
+    while((input = getchar()) != EOF){
+        char c;
+        while((c = getchar()) != '\n' && c != EOF);
+        cout << "\nPICK PROGRAM 1, 2 or 3 > ";
+        if(input == '1'){
+            vm = vm1.get();
+            break;
+        }
+        else if(input == '2'){
+            vm = vm2.get();
+            break;
+        }
+        else if(input == '3'){
+            vm = vm3.get();
+            break;
+        }
+    }
+
+    cout << "\nSTARTING PROGRAM :^)\n";
+    cout << "'a' to advance, 'm' to print memory, 'r' to print all memory, 'c' to print channel device registers, 'd' to print hard drive information, 'f' to run in full \n";
+
+    activeVM = vm;
+
+    cpu.IC = vm->getIC();
+    cpu.PLR = vm->getPLR();
 
     cpu.TI = 10;
     cpu.MODE = CPU::USER;
 
-    cout << "\nPaging:\n";
-    for(int i = 0; i < 17; i++){
-        cout << dec << "Virtual memory block " << i << " is User memory block " << assignedBlocks[i + 1] << "\n";
-    }
-
-    cout << "STARTING PROGRAM :^)\n";
-    cout << "'a' to advance, 'm' to print memory, 'r' to print all memory, 'c' to print channel device registers, 'd' to print hard drive information\n";
-
-    char input;
-    while(!vm.halted && (input = getchar()) != EOF){
+    while(!vm->halted && input != 'f' && (input = getchar()) != EOF){
         char c;
         while((c = getchar()) != '\n' && c != EOF);
         if(input == 'a'){
@@ -179,7 +225,7 @@ int main(){
             }
             cout<<"\n";
             
-            vm.run();
+            vm->run();
         }
         else if(input == 'm'){
             cout << hex << setfill('0');
@@ -215,6 +261,11 @@ int main(){
             for(int i = 0; i < hardDrive.fileCount; ++i){
                 cout << " NAME:" << static_cast<long>(hardDrive.files[i].name1) << static_cast<long>(hardDrive.files[i].name2) << " START:" << static_cast<long>(hardDrive.files[i].startAddress) << "\n";
             }
+        }
+    }
+    if(input == 'f'){
+        while(!vm->halted){
+            vm->run();
         }
     }
 

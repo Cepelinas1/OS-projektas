@@ -606,14 +606,14 @@ class CPU{
             case ('J' << 8) | 'P': { // JPxy
                 uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                IC = ram.getWord(getPagingAddress(address * 4));
+                IC = address * 4;
                 break;
             }
             case ('J' << 8) | '1': { // J1xy
                 if(getFlag(ZERO)){
                     uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                    IC = ram.getWord(getPagingAddress(address * 4));
+                    IC = address * 4;
                 }
                 else{
                     IC += 4;
@@ -624,7 +624,7 @@ class CPU{
                 if(!getFlag(ZERO)){
                     uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                    IC = ram.getWord(getPagingAddress(address * 4));
+                    IC = address * 4;
                 }
                 else{
                     IC += 4;
@@ -635,7 +635,7 @@ class CPU{
                 if(!getFlag(ZERO) && !getFlag(SIGN)){
                     uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                    IC = ram.getWord(getPagingAddress(address * 4));
+                    IC = address * 4;
                 }
                 else{
                     IC += 4;
@@ -646,7 +646,7 @@ class CPU{
                 if(getFlag(SIGN)){
                     uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                    IC = ram.getWord(getPagingAddress(address * 4));
+                    IC = address * 4;
                 }
                 else{
                     IC += 4;
@@ -657,7 +657,7 @@ class CPU{
                 if(getFlag(CARRY)){
                     uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                    IC = ram.getWord(getPagingAddress(address * 4));
+                    IC = address * 4;
                 }
                 else{
                     IC += 4;
@@ -668,7 +668,7 @@ class CPU{
                 if(getFlag(OVERFLOW)){
                     uint16_t address = (instruction[2] >= 'A' ? instruction[2] - 'A' + 10 : instruction[2] - '0') * 16 
                                     + (instruction[3] >= 'A' ? instruction[3] - 'A' + 10 : instruction[3] - '0');
-                    IC = ram.getWord(getPagingAddress(address * 4));
+                    IC = address * 4;
                 }
                 else{
                     IC += 4;

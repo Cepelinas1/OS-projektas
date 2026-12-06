@@ -11,10 +11,11 @@ class VirtualMachine {
     RAM &ram;
     HardDrive& hardDrive;
     ChannelDevice& channelDevice;
-    bool (&openFiles)[16];
-    uint32_t (&filePositions)[16];
+    bool openFiles[16];
+    uint32_t filePositions[16] = {};
 
     uint16_t PLR;
+    uint32_t IC;
 
     uint16_t BLOCK_COUNT = 16;
     uint16_t WORDS_PER_BLOCK = 16;
@@ -33,12 +34,10 @@ class VirtualMachine {
     public:
     bool halted = false;
 
-    VirtualMachine(CPU &cpu, RAM &ram, uint16_t* blocks, 
-                    HardDrive& hardDrive, ChannelDevice& channelDevice,
-                    bool (&openFiles)[16], uint32_t (&filePositions)[16]) 
+    VirtualMachine(CPU &cpu, RAM &ram, uint16_t blocks[17], 
+                    HardDrive& hardDrive, ChannelDevice& channelDevice)
                     : cpu(cpu), ram(ram), PLR(blocks[0] * 64),
-                    hardDrive(hardDrive), channelDevice(channelDevice),
-                    openFiles(openFiles), filePositions(filePositions) {
+                    hardDrive(hardDrive), channelDevice(channelDevice) {
         for(int i = 0; i < 16; ++i){
             ram.setWord(PLR + i * 4, blocks[i + 1]);
         }
@@ -221,5 +220,13 @@ class VirtualMachine {
 
     uint16_t getPLR() const {
         return PLR;
+    }
+
+    uint32_t getIC() const {
+        return IC;
+    }
+
+    void setIC(uint32_t IC) {
+        this->IC = IC;
     }
 };
