@@ -7,6 +7,56 @@
 #include <iomanip>
 using namespace std;
 
+class RamManager {
+private:
+    bool usedBlocks[176] = {false};
+    int blockNumbers[176];
+
+public:
+    RamManager() {
+        for (int i = 0; i < 16; ++i){
+            usedBlocks[i] = true;
+        }
+        for (int i = 0; i < 176; ++i){
+            blockNumbers[i] = i;
+        }
+
+        std::random_device rd;
+        std::mt19937 gen(rd());
+
+        std::shuffle(blockNumbers + 16, blockNumbers + 176, gen);
+    }
+
+    bool assign(uint16_t* blocks, uint16_t count) {
+        uint16_t assigned = 0;
+
+        for (int i = 16; i < 176 && assigned < count; ++i) {
+            if (!usedBlocks[blockNumbers[i]]) {
+                usedBlocks[blockNumbers[i]] = true;
+                blocks[assigned++] = blockNumbers[i];
+            }
+        }
+
+        if (assigned == count){
+            return true;
+        }
+
+        for (int i = 0; i < assigned; ++i) {
+            usedBlocks[blocks[i]] = false;
+        }
+
+        return false;
+    }
+
+    void unassign(uint16_t* blocks, uint16_t count) {
+        for (uint16_t i = 0; i < count; ++i) {
+            if (blocks[i] >= 16 && blocks[i] < 176){
+                usedBlocks[blocks[i]] = false;
+            }
+        }
+    }
+};
+
 void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address);
 
 RAM ram;
@@ -22,192 +72,34 @@ int inputCount = 0;
 bool openFiles[16] = {};
 uint32_t filePositions[16] = {};
 
-void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address){
-    uint16_t savedIC = cpu.IC;
-    uint8_t savedMode = cpu.MODE;
+VirtualMachine* activeVM = nullptr;
 
-    cout<< "GOT INTERRUPT :^O --> " << static_cast<int>(PI) << " " << static_cast<int>(SI) << "\n";
-
-    uint32_t savedR1 = cpu.R1;
-
-    cpu.R1 = 10;
-    uint8_t resetInstruction[4] = {'R', 'S', 'T', 'I'};
-    cpu.executeInstruction(resetInstruction);
-
-    cpu.R1 = savedR1;
-
-    if(PI != 0){
-        cout << "\nPI: ";
-        switch(PI){
-            case CPU::BAD_ADDRESS:
-                cout << "Invalid memory address";
-                halted = true;
-                break;
-            case CPU::BAD_INSTRUCTION:
-                cout << "Invalid instruction";
-                halted = true;
-                break;
-            case CPU::BAD_ASSIGNMENT:
-                cout << "Invalid assignment";
-                halted = true;
-                break;
-            case CPU::DIVISION_BY_0:
-                cout << "Division by zero";
-                halted = true;
-                break;
-        }
-        cout << endl;
+void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address) {
+    if(activeVM != nullptr){
+        activeVM->interruptHandler(PI, SI, address);
     }
-    else if(SI == CPU::GD){ // GDxy
-        uint32_t id = cpu.R1;
-        uint32_t length = cpu.R2;
-
-        if(id >= 16 || !openFiles[id]){
-            cout << "File is not open." << endl;
-            cpu.R1 = UINT32_MAX;
-        }
-        else{
-            channelDevice.ST = ChannelDevice::DRIVE;
-            channelDevice.DT = ChannelDevice::USERMEM;
-            channelDevice.ID = id;
-            channelDevice.OF = filePositions[id];
-            channelDevice.DB = address;
-            channelDevice.SN = length;
-
-            uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
-            cpu.executeInstruction(instruction);
-
-            filePositions[id] += length;
-        }
-    }
-    else if(SI == CPU::PD){ // PDxy
-        uint32_t id = cpu.R1;
-        uint32_t length = cpu.R2; cout << hex << static_cast<long>(id) << " " << static_cast<long>(length) << "\n";
-
-        if(id >= 16 || !openFiles[id]){
-            cout << "File is not open." << endl;
-            cpu.R1 = UINT32_MAX;
-        }
-        else{
-            channelDevice.ST = ChannelDevice::USERMEM;
-            channelDevice.DT = ChannelDevice::DRIVE;
-            channelDevice.ID = id;
-            channelDevice.OF = filePositions[id];
-            channelDevice.SB = address;
-            channelDevice.SN = length;
-
-            uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
-            cpu.executeInstruction(instruction);
-
-            filePositions[id] += length;
-        }
-    }
-    else if(SI == CPU::HALT){
-        halted = true;
-    }
-    else if(SI == CPU::IN){ // INxy
-
-        cout << "WRITE INPUT (" << static_cast<long>(cpu.R1) << " symbols): ";
-
-        channelDevice.ST = ChannelDevice::INPUT;
-        channelDevice.DT = ChannelDevice::USERMEM;
-        channelDevice.DB = cpu.getPagingAddress(address);
-        channelDevice.SN = cpu.R1;
-
-        uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
-        cpu.executeInstruction(instruction);
-    }
-    else if(SI == CPU::OU){ // OUxy
-
-        cout << "OUTPUT: ";
-
-        channelDevice.ST = ChannelDevice::USERMEM;
-        channelDevice.DT = ChannelDevice::OUTPUT;
-        channelDevice.SB = cpu.getPagingAddress(address);
-        channelDevice.SN = cpu.R1;
-
-        uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
-        cpu.executeInstruction(instruction);
-
-        cout << endl;
-    }
-    else if(SI == CPU::OPEN_FILE){ // Open file
-        uint32_t name1 = ram.getWord(cpu.getPagingAddress(address));
-        uint32_t name2 = ram.getWord(cpu.getPagingAddress(address + 4));cout << hex << static_cast<long>(name1) << " " << static_cast<long>(name2) << "\n";
-
-        uint32_t id = hardDrive.openFile(name1, name2);
-
-        if(id == UINT32_MAX || id >= 16){
-            cout << "File not found." << endl;
-            cpu.R1 = UINT32_MAX;
-        }
-        else{
-            openFiles[id] = true;
-            filePositions[id] = 0;
-            cpu.R1 = id;
-        }
-    }
-    else if(SI == CPU::CLOSE_FILE){ // Close file
-        uint32_t id = cpu.R1;
-
-        if(id < 16 && openFiles[id]){
-            openFiles[id] = false;
-            filePositions[id] = 0;
-        }
-        else{
-            cout << "File is not open." << endl;
-        }
-    }
-    else if(SI == CPU::DELETE_FILE){ // Delete file
-        uint32_t id = cpu.R1;
-
-        if(id < 16 && hardDrive.deleteFile(id)){
-            openFiles[id] = false;
-            filePositions[id] = 0;
-        }
-        else{
-            cout << "Could not delete file." << endl;
-        }
-    }
-    else if(SI == CPU::CHANGE_FILE_POINTER){ // Change file position
-        uint32_t id = cpu.R1;
-
-        if(id < 16 && openFiles[id]){
-            filePositions[id] = cpu.R2;
-        }
-        else{
-            cout << "File is not open." << endl;
-        }
-    }
-    else if(cpu.TI == 0){
-        cpu.TI = 10;
-    }
-
-    cpu.IC = savedIC;
-    cpu.MODE = CPU::USER;
 }
 
 int main(){
     channelDevice.setCPU(cpu);
 
-    // Setting up the paging table
-    uint16_t PLR = 0;
+    // Creating memory for VM
+    RamManager ramManager;
 
-    vector<uint16_t> blockTable;
+    uint16_t assignedBlocks[17];
 
-    for(uint16_t i = 1024; i < 11264; i += 64){
-        blockTable.push_back(i / 64);
+    if(!ramManager.assign(assignedBlocks, 17)){
+        cout << "Not enough memory." << endl;
+        return 1;
     }
 
-    mt19937 generator(random_device{}());
-    shuffle(blockTable.begin(), blockTable.end(), generator);
+    // Set up VM and paging table
+    VirtualMachine vm(cpu, ram, assignedBlocks, hardDrive, channelDevice, openFiles, filePositions);
+    activeVM = &vm;
 
-    // Adding the paging table to memory
-    for(int i = 0; i < 16; ++i){
-        ram.setWord(PLR + i * 4, blockTable[i]);
-    }
+    cpu.PLR = vm.getPLR();
 
-    // Load the program to memory
+    // Open program
     uint32_t name1 = 0x494E504F; // INPO
     uint32_t name2 = 0x55544558; // UTEX
 
@@ -218,38 +110,53 @@ int main(){
         return 1;
     }
 
-    // Read the file.
-    vector<uint32_t> program;
-    
+    // Load program into supervisor memory
     uint32_t size = hardDrive.getFileSize(fileID);
 
-    cout << "Loaded program:";
-    for(uint32_t offset = 0; offset < size; offset += 4){
-        uint32_t word = 0;
-        for(int i = 0; i < 4; ++i){
-            word = (word << 8) | hardDrive.readFileByte(fileID, offset + i);
-        }
-        cout << hex << word << " ";
-        program.push_back(word);
+    if(size < 8 || size > 1024){
+        cout << "Invalid program size." << endl;
+        return 1;
     }
 
-    // Set up VM and CPU
-    VirtualMachine vm(cpu, ram, PLR);
-    vm.loadProgram(program);
+    channelDevice.ST = ChannelDevice::DRIVE;
+    channelDevice.DT = ChannelDevice::SUPERVISORMEM;
+    channelDevice.ID = fileID;
+    channelDevice.OF = 0;
+    channelDevice.DB = 0;
+    channelDevice.SN = size;
+
+    uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
+    cpu.executeInstruction(instruction);
+
+    // First instruction
+    uint32_t entryPoint = ram.getWord(0);
+
+    // Transfer program from supervisor memory to user memory
+    channelDevice.ST = ChannelDevice::SUPERVISORMEM;
+    channelDevice.DT = ChannelDevice::USERMEM;
+    channelDevice.SB = 4;
+    channelDevice.DB = 0;
+    channelDevice.SN = size - 4;
+
+    cpu.executeInstruction(instruction);
+
+    // Initialize VM
+    cpu.IC = entryPoint * 4;
+    cpu.PLR = vm.getPLR();
 
     cpu.TI = 10;
     cpu.MODE = CPU::USER;
 
     cout << "\nPaging:\n";
-    for(int i = 0; i < 16; i++){
-        cout << dec << "Virtual memory block " << i << " is User memory block " << blockTable[i] << "\n";
+    for(int i = 0; i < 17; i++){
+        cout << dec << "Virtual memory block " << i << " is User memory block " << assignedBlocks[i + 1] << "\n";
     }
 
     cout << "STARTING PROGRAM :^)\n";
     cout << "'a' to advance, 'm' to print memory, 'r' to print all memory, 'c' to print channel device registers, 'd' to print hard drive information\n";
 
     char input;
-    while(!halted && (input = getchar()) != EOF){
+    while(!vm.halted && (input = getchar()) != EOF){
         char c;
         while((c = getchar()) != '\n' && c != EOF);
         if(input == 'a'){
