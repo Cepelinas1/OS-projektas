@@ -83,13 +83,13 @@ void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address) {
 int main(){
     channelDevice.setCPU(cpu);
 
-    // Creating memory for VM
+    // Assigning memory for VM
     RamManager ramManager;
 
     uint16_t assignedBlocks[17];
 
     if(!ramManager.assign(assignedBlocks, 17)){
-        cout << "Not enough memory." << endl;
+        cout << "RAN OUT OF MEMORY >:^O" << endl;
         return 1;
     }
 
@@ -103,7 +103,16 @@ int main(){
     uint32_t name1 = 0x494E504F; // INPO
     uint32_t name2 = 0x55544558; // UTEX
 
-    uint32_t fileID = hardDrive.openFile(name1, name2);
+    channelDevice.ST = 0;
+    channelDevice.DT = 0;
+    channelDevice.SB = name1;
+    channelDevice.DB = name2;
+
+    uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
+    cpu.executeInstruction(instruction);
+
+    uint32_t fileID = channelDevice.ID;
+    uint32_t size = channelDevice.SN;
 
     if(fileID == UINT32_MAX){
         cout << "Program file not found." << endl;
@@ -111,8 +120,6 @@ int main(){
     }
 
     // Load program into supervisor memory
-    uint32_t size = hardDrive.getFileSize(fileID);
-
     if(size < 8 || size > 1024){
         cout << "Invalid program size." << endl;
         return 1;
@@ -125,7 +132,6 @@ int main(){
     channelDevice.DB = 0;
     channelDevice.SN = size;
 
-    uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
     cpu.executeInstruction(instruction);
 
     // First instruction

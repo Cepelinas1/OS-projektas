@@ -371,7 +371,7 @@ class ChannelDevice{
 
     void setCPU(CPU& cpu){
         this->cpu = &cpu;
-}
+    }
 
     ChannelDevice(RAM &ram, HardDrive &drive, Keyboard &input, Screen &output) 
                     : ram(ram), drive(drive), input(input), output(output){}
@@ -767,73 +767,79 @@ inline void ChannelDevice::run(){
             for(uint32_t i = 0; i < SN; ++i){
                 ram.setByte(cpu->getPagingAddress(DB + i), ram.getByte(cpu->getPagingAddress(SB + i)));
             }
+    }
+    else if(ST == USERMEM && DT == SUPERVISORMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(DB + i, ram.getByte(cpu->getPagingAddress(SB + i)));
         }
-        else if(ST == USERMEM && DT == SUPERVISORMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(DB + i, ram.getByte(cpu->getPagingAddress(SB + i)));
-            }
+    }
+    else if(ST == USERMEM && DT == DRIVE){
+        for(uint32_t i = 0; i < SN; ++i){
+            drive.writeFileByte(ID, OF + i, ram.getByte(cpu->getPagingAddress(SB + i)));
         }
-        else if(ST == USERMEM && DT == DRIVE){
-            for(uint32_t i = 0; i < SN; ++i){
-                drive.writeFileByte(ID, OF + i, ram.getByte(cpu->getPagingAddress(SB + i)));
-            }
+    }
+    else if(ST == USERMEM && DT == OUTPUT){
+        for(uint32_t i = 0; i < SN; ++i){
+            uint8_t value = ram.getByte(cpu->getPagingAddress(SB + i));
+            output.print(&value, 1);
         }
-        else if(ST == USERMEM && DT == OUTPUT){
-            for(uint32_t i = 0; i < SN; ++i){
-                uint8_t value = ram.getByte(cpu->getPagingAddress(SB + i));
-                output.print(&value, 1);
-            }
+    }
+    else if(ST == SUPERVISORMEM && DT == USERMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(cpu->getPagingAddress(DB + i), ram.getByte(SB + i));
         }
-        else if(ST == SUPERVISORMEM && DT == USERMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(cpu->getPagingAddress(DB + i), ram.getByte(SB + i));
-            }
+    }
+    else if(ST == SUPERVISORMEM && DT == SUPERVISORMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(DB + i, ram.getByte(SB + i));
         }
-        else if(ST == SUPERVISORMEM && DT == SUPERVISORMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(DB + i, ram.getByte(SB + i));
-            }
+    }
+    else if(ST == SUPERVISORMEM && DT == DRIVE){
+        for(uint32_t i = 0; i < SN; ++i){
+            drive.writeFileByte(ID, OF + i, ram.getByte(SB + i));
         }
-        else if(ST == SUPERVISORMEM && DT == DRIVE){
-            for(uint32_t i = 0; i < SN; ++i){
-                drive.writeFileByte(ID, OF + i, ram.getByte(SB + i));
-            }
+    }
+    else if(ST == SUPERVISORMEM && DT == OUTPUT){
+        output.print(ram.getBytePtr(SB), SN);
+    }
+    else if(ST == DRIVE && DT == USERMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(cpu->getPagingAddress(DB + i), drive.readFileByte(ID, OF + i));
         }
-        else if(ST == SUPERVISORMEM && DT == OUTPUT){
-            output.print(ram.getBytePtr(SB), SN);
+    }
+    else if(ST == DRIVE && DT == SUPERVISORMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(DB + i, drive.readFileByte(ID, OF + i));
         }
-        else if(ST == DRIVE && DT == USERMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(cpu->getPagingAddress(DB + i), drive.readFileByte(ID, OF + i));
-            }
+    }
+    else if(ST == DRIVE && DT == DRIVE){
+        // NOT USED
+    }
+    else if(ST == DRIVE && DT == OUTPUT){
+        // NOT USED
+    }
+    else if(ST == INPUT && DT == USERMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(cpu->getPagingAddress(DB + i), input.readByte());
         }
-        else if(ST == DRIVE && DT == SUPERVISORMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(DB + i, drive.readFileByte(ID, OF + i));
-            }
+    }
+    else if(ST == INPUT && DT == SUPERVISORMEM){
+        for(uint32_t i = 0; i < SN; ++i){
+            ram.setByte(DB + i, input.readByte());
         }
-        else if(ST == DRIVE && DT == DRIVE){
-            // NOT USED
+    }
+    else if(ST == INPUT && DT == DRIVE){
+        for(uint32_t i = 0; i < SN; ++i){
+            drive.writeByte(DB + i, input.readByte());
         }
-        else if(ST == DRIVE && DT == OUTPUT){
-            // NOT USED
+    }
+    else if(ST == INPUT && DT == OUTPUT){
+        // NOT USED
+    }
+    else if(ST == 0 && DT == 0){
+        ID = drive.openFile(SB, DB);
+        if(ID != UINT32_MAX){
+            SN = drive.getFileSize(ID);
         }
-        else if(ST == INPUT && DT == USERMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(cpu->getPagingAddress(DB + i), input.readByte());
-            }
-        }
-        else if(ST == INPUT && DT == SUPERVISORMEM){
-            for(uint32_t i = 0; i < SN; ++i){
-                ram.setByte(DB + i, input.readByte());
-            }
-        }
-        else if(ST == INPUT && DT == DRIVE){
-            for(uint32_t i = 0; i < SN; ++i){
-                drive.writeByte(DB + i, input.readByte());
-            }
-        }
-        else if(ST == INPUT && DT == OUTPUT){
-            // NOT USED
-        }
+    }
 }

@@ -44,24 +44,6 @@ class VirtualMachine {
         }
     }
 
-    void loadProgram(const vector<uint32_t> &file){
-        uint16_t entryPoint = file[0];
-        uint16_t virtualAddress = 0;
-
-        for(size_t i = 1; i < file.size(); i++){
-            uint16_t physicalAddress = translateAddress(virtualAddress);
-
-            ram.setWord(physicalAddress, file[i]);
-
-            virtualAddress += WORD_SIZE;
-        }
-
-        cpu.PLR = PLR;
-        cpu.IC = entryPoint * WORD_SIZE;
-
-        halted = false;
-    }
-
     void run(){
         cpu.PLR = PLR;
 
