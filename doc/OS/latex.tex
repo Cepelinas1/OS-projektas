@@ -112,20 +112,15 @@ Resursas iš tikrųjų tėra tik aprašas (deskriptorius) ir nuoroda į resurso 
         \hline
         Pavadinimas & Tipas & Kuria, atlaisvina & Blokuoja \\
         \hline
-        Procesorius & Statinis & Įjungiant kompiuterį & Visi \\
-        MOS pabaiga & Dinaminis & Išorinė aplinka & StartStop \\
+        MOS pabaiga & Dinaminis & Vartotojas & StartStop \\
         Iš vartotojo sąsajos & Statinis & StartStop & ReadFromInterface \\
         Supervizorinė atmintis & Statinis & StartStop & ReadFromInterface \\
         Užduotis supervizorinėje atmintyje & Dinaminis & ReadFromInterface & JCL \\
-        Užduoties vykdymo parametrai supervizorinėje atmintyje & Dinaminis & JCL & JobToSwap \\
         Eilutė atmintyje & Dinaminis & JCL & PrintLine \\
-        Išorinė atmintis & Statinis & StartStop, JobGovernor & JobToSwap \\
-        Kanalų įrenginys & Statinis & StartStop, JobToSwap, Loader, PrintLine & JobToSwap, JobGovernor, PrintLine \\
-        Užduotis būgne & Dinaminis & JobToSwap, JobGovernor & MainProc \\
-        Pakrovimo paketas & Dinaminis & JobGovernor & Loader \\
-        Iš Loader & Dinaminis & Loader & JobGovernor \\
+        Kanalų įrenginys & Statinis & StartStop, PrintLine & JobGovernor, PrintLine \\
+        Užduotis kanalų įrenginiui & Dinaminis & JobGovernor & ChannelDevice \\
+        Užduotis būgne & Dinaminis & JobGovernor & MainProc \\
         Vartotojo atmintis & Statinis & JobGovernor & JobGovernor \\
-        Pakrovimo paketas & Dinaminis & JobGovernor & Loader \\
         Iš interrupt & Dinaminis & Interrupt & JobGovernor \\
         Neegzistuojantis & Dinaminis & - & JobGovernor \\
         Pertraukimas & Dinaminis & Virtual Machine & Interrupt \\
@@ -153,11 +148,10 @@ Užduoties keliui palaikyti bus naudojami šie procesai:
     \item StartStop – šakninis procesas, sukuriantis bei naikinantis sisteminius procesus ir resursus.
     \item ReadFromInterface – užduoties nuskaitymo iš įvedimo srauto procesas
     \item JCL – užduoties programos, jos antraštės išskyrimas iš užduoties, ir jų organizavimas kaip resursus..
-    \item JobToSwap – užduoties patalpinimas išorinėje atmintyje
-    \item MainProc – Procesas valdantis JobGorvernor procesus.
+    \item MainProc – procesas valdantis JobGorvernor procesus.
     \item JobGorvernor – virtualios mašinos proceso tėvas, tvarkantis virtualios mašinos proceso darbą
-    \item Loader – iš išorinės atminties duomenys perkeliami į vartotojo atmintį
-    \item Virtual Machine – procesas atsakantis už vartotojiškos programos vykdymą.
+    \item ChannelDevice – procesas, naudojantis kanalų įrenginį darbui su duomenimis failuose, atmintyje, įvestyje/išvestyje.
+    \item Virtual Machine – procesas, atsakantis už vartotojiškos programos vykdymą.
     \item Interrupt – procesas, apdorojantis virtualios mašinos pertraukimą sukėlusią situaciją.
     \item PrintLine – į išvedimo įrenginį pasiunčiama eilutė iš supervizorinės atminties.
 \end{itemize}
@@ -173,7 +167,7 @@ Beveik visi procesai yra sukuriami sistemos darbo pradžioje proceso StartStop. 
     \label{fig:placeholder}
 \end{figure}
 
-Procesas StartStop, gavęs procesorių, savo darbą pradeda sukurdamas visus sisteminius resursus (1). Laikoma, kad procesoriaus resurso kurti nereikia, jis kuriamas ir naikinamas įjungiant ir išjungiant kompiuterį. Sukūręs resursus, StartStop kuria permanentinius procesus (2), t.y. tuos procesus, kurie bus aktyvūs visą MOS gyvavimo laiką. T. y.: ReadFromInterface, JCL, JobToSwap, Loader, MainProc, Interrupt ir PrintLine. % ?
+Procesas StartStop, gavęs procesorių, savo darbą pradeda sukurdamas visus sisteminius resursus (1). Laikoma, kad procesoriaus resurso kurti nereikia, jis kuriamas ir naikinamas įjungiant ir išjungiant kompiuterį. Sukūręs resursus, StartStop kuria permanentinius procesus (2), t.y. tuos procesus, kurie bus aktyvūs visą MOS gyvavimo laiką. T. y.: ReadFromInterface, JCL, ChannelDevice, MainProc, Interrupt ir PrintLine. % ?
 
 Sekantis StartStop etapas yra prašyti resurso "MOS pabaiga"(3). Šioje vietoje StartStop blokuojasi ir laukia kol bus atlaisvintas pranešimas apie MOS darbo pabaigą. Priklausomai nuo prioriteto anksčiau ar vėliau StartStop bus atblokuotas ir tęs darbą. Sekantis etapas yra sisteminių procesų naikinimas (4). Jeigu procesų primityvas "naikinti procesą" yra realizuotas korektiškai, bus sunaikinti visi sistemoje esantys procesai (t.y. StartStop vaikų vaikai ir t.t.). Galiausiai yra naikinami sisteminiai resursai (5). Tuo MOS darbas ir pasibaigia.
 
@@ -190,29 +184,16 @@ Sekantis StartStop etapas yra prašyti resurso "MOS pabaiga"(3). Šioje vietoje 
 Nors šiuo atveju vartotojiška programa atsiranda tarsi iš niekur (modelio išorės), tačiau realistiškesnis variantas reikalautų failų sistemos įvedimo modelyje. Taigi, antrasis etapas yra failo skaitymas ir skaidymas blokais (40 baitų). Apdorojimo rezultatas – blokų sąrašas yra laikomas supervizorinėje atmintyje, todėl mes jos prašome (3) ir kopijuojame blokus atmintin (4). Galiausiai yra sukuriamas ir atlaisvinamas resursas, skirtas procesui JCL, kuriame yra informacija apie blokų padėtį atmintyje (5). Proceso programa yra ciklinė, taigi, ReadFromInterface vėl užsiblokuoja laukdamas
 
 \subsection{Procesas JCL}
-Procesą JCL kuria ir naikina procesas StartStop. Proceso JCL paskirtis – gautus blokus iš ReadFromInterface suskirstyti į programos blokus, ir atidavus juos procesui JobToSwap, vėl blokuotis laukiant pranešimo iš ReadFromInterface.
+Procesą JCL kuria ir naikina procesas StartStop. Proceso JCL paskirtis – gautus blokus iš ReadFromInterface suskirstyti į programos blokus, ir atlaisvinus resursą "Užduotis būgne", vėl blokuotis laukiant pranešimo iš ReadFromInterface.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/JCL.png} % diagrama
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/JCL(2).png} % diagrama
     \caption{Procesas JCL}
     \label{fig:placeholder}
 \end{figure}
 
-Procesas pradeda savo darbą blokuodamasis, laukdamas pranešimo iš ReadFromInterface. Sulaukus šio pranešimo, procesas pasiruošia darbui ir inicijuoja programos blokų sąrašą (2). Imamas pirmas blokas. Žiūrima ar pirmi 4 baitai teisingai nusako pirmos instruktijos adresą. Jei ne, yra kuriamas ir atlaisvinamas resursas "Eilutė atmintyje", su parametrais: eilute "Trūksta pirmos instrukcijos adreso vartotojo programoje" ir informacijos, kad ši eilutė yra supervizorinėje atmintyje (5). Atlaisvinęs pranešimą procesas vėl blokuojasi (1). Jei blokas yra korektiškas, atlaisvinamas programos antraštę, kaip parametrą, turintis resursas (6). Toliau yra pildomas programos blokų sąrašas tol, kol nesutinkamas \$ END blokas arba blokų nebėra (8, 9). Jei bloko \$ END nėra, elgiamasi kaip (5) žingsnyje tik keičiamas pranešimas į "Nėra \$ END bloko" (10, 11). Jei programų sąrašas yra tuščias(12), vėl elgiamės kaip (5) žingsnyje, tik pranešimas bus - "Nėra vartotojo programos"(14). Jei programos blokų sąrašas nėra tuščias, atlaisvinamas resursas, skirtas JobToSwap procesui su nuoroda į programos blokų sąrašą (13). Dabar JCL vėl blokuojasi laukdamas pranešimo iš ReadFromInterface (1).
-
-\subsection{Procesas JobToSwap}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/jobtoswap.png} % diagrama
-    \caption{Procesas JobToSwap}
-    \label{fig:placeholder}
-\end{figure}
-
-Šį procesą kuria procesas StartStop. Šio proceso paskirtis – perkelti užduoties programos blokus iš supervizorinės atminties į išorinę. Šio proceso schema pateikta 6 diagramoje. Procesas pradeda savo veiklą laukdamas pranešimo iš JCL proceso, kuriame bus programos antraštė(1), gavęs jį, laukia resurso su programos blokais. (2). Trečiu žingsniu procesas prašo tiek išorinės atminties takelių, kiek blokų yra vartotojo programoje (3). Šiame modelyje laikoma, kad jų yra dešimt. Toliau procesas blokuojasi laukdamas leidimo dirbti su kanalų įrenginiu (4), atblokuotas jis nustato kanalo duomenų perdavimo kryptį ir adresus bei įvykdo komandą XCHG (5). Tai kartojama kiekvienam blokui. Rezultate visa vartotojiška programa atsiduria išorinėje atmintyje.
-
-Atlaisvinęs pranešimą leidžiantį dirbti su kanalu(6) jis visus atlaisvina resursą skirtą procesui MainProc(6), kuriame laikomi visi išorinės atminties takelių numeriai, kuriuose yra laikoma vartotojo programa. Toliau procesas kartoja (1) žinsnį.
+Procesas pradeda savo darbą blokuodamasis, laukdamas pranešimo iš ReadFromInterface. Sulaukus šio pranešimo, procesas pasiruošia darbui ir inicijuoja programos blokų sąrašą (2). Imamas pirmas blokas. Žiūrima ar pirmi 4 baitai teisingai nusako pirmos instruktijos adresą. Jei ne, yra kuriamas ir atlaisvinamas resursas "Eilutė atmintyje", su parametrais: eilute "Trūksta pirmos instrukcijos adreso vartotojo programoje" ir informacijos, kad ši eilutė yra supervizorinėje atmintyje (5). Atlaisvinęs pranešimą procesas vėl blokuojasi (1). Jei blokas yra korektiškas, toliau yra pildomas programos blokų sąrašas tol, kol nesutinkamas \$ END blokas arba blokų nebėra (7, 8). Jei bloko \$ END nėra, elgiamasi kaip (5) žingsnyje tik keičiamas pranešimas į "Nėra \$ END bloko" (9, 10). Jei programų sąrašas yra tuščias (11), vėl elgiamės kaip (5) žingsnyje, tik pranešimas bus - "Nėra vartotojo programos"(13). Jei programos blokų sąrašas nėra tuščias, atlaisvinamas resursas "Užduotis būgne" (12). Dabar JCL vėl blokuojasi laukdamas pranešimo iš ReadFromInterface (1).
 
 \subsection{Procesas MainProc}
 
@@ -223,38 +204,35 @@ Atlaisvinęs pranešimą leidžiantį dirbti su kanalu(6) jis visus atlaisvina r
     \label{fig:placeholder}
 \end{figure}
 
-Procesą MainProc kuria ir naikina procesas StartStop. Šio proceso paskirtis - kurti ir naikinti procesus JobGorvernor. Šis procesas pradeda savo veiklą prašydamas "Užduotis būgne" resurso, kurį atlaisvina procesas JobToSwap. arba JobGorvernor. Gavęs reikalingą resursą, MainProc žiūri ar jo vykdymo laikas nėra 0 (2). Nenulinė reikšmė – naujo JobGorvernor kūrimo ženklas (3), kai tuo tarpu nulinė reikšmė yra JobGorvernor naikinimo ženklas (4). Kurdamas JobGorvernor procesas suteikia jam "užduotis būgne" kaip pradinį resursą. Naikinamas būtent tas JobGorvernor, kuris atsiuntė "Užduotis būgne" resursą, su nuliniu vykdymo laiku. Atlikęs savo darbą MainProc vėl blokuojasi laukdamas "Užduotis būgne resurso".
+Procesą MainProc kuria ir naikina procesas StartStop. Šio proceso paskirtis - kurti ir naikinti procesus JobGorvernor. Šis procesas pradeda savo veiklą prašydamas "Užduotis būgne" resurso, kurį atlaisvina procesas JCL arba JobGorvernor. Gavęs reikalingą resursą, MainProc žiūri ar jo vykdymo laikas nėra 0 (2). Nenulinė reikšmė – naujo JobGorvernor kūrimo ženklas (3), kai tuo tarpu nulinė reikšmė yra JobGorvernor naikinimo ženklas (4). Kurdamas JobGorvernor procesas suteikia jam "užduotis būgne" kaip pradinį resursą. Naikinamas būtent tas JobGorvernor, kuris atsiuntė "Užduotis būgne" resursą, su nuliniu vykdymo laiku. Atlikęs savo darbą MainProc vėl blokuojasi laukdamas "Užduotis būgne resurso".
 
-\subsection{Procesas Loader}
-Procesą Loader kuria ir naikina procesas StartStop. Šio proceso paskirtis – išorinėje atmintyje esančius blokus perkelti į vartotojo atmintį.
+\subsection{Procesas ChannelDevice}
+Procesą ChannelDevice kuria ir naikina procesas StartStop. Šio proceso paskirtis – atliktį darbą su kanalų įrenginiu duomenų perkėlimui iš/į failus ar įvesčiai/išvesčiai.
+
+Procesas ChannelDevice pradeda savo darbą laukdamas "Užduotis kanalų įrenginiui" resurso (1). Pagal resursą atlaisvinančio proceso nurodytus parametrus, nustatomi kanalų įrenginio registrai ir įvykdoma XCHG komanda (2). Vėliau "Kanalų įrenginio" resursas yra atlaisvinamas (3) ir sukuriamas bei atlaisvinamas pranešimas apie darbo pabaigą. Pranešimas yra skiriamas būtent tam procesui, kuris atsiuntė "Užduotis kanalų įrenginiui" resursą. Įvykdęs savo darbą procesas ChannelDevice vėl blokuojasi laukdamas "Užduotis kanalų įrenginiui" resurso. 
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/Loader.png} % diagrama
-    \caption{Procesas Loader}
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/ChannelDevice.png} % diagrama
+    \caption{Procesas ChannelDevice}
     \label{fig:placeholder}
 \end{figure}
 
-Procesas Loader pradeda savo darbą laukdamas "Pakrovimo paketo" resurso (1). Pakrovimo pakete yra laikoma informacija apie išorinės atminties takelius, (ką reikės perkelti) ir vartotojo atminties takelius (kur reikės perkelti).Pakrovimo paketą šiame MOS modelyje siunčia JobGorvernor procesas. Gavęs šį resursą procesas blokuojasi laukdamas "Kanalų įrenginys" resurso (2). Toliau Loader dirba su kanalų įrenginiu. Nustatęs atitinkamus kanalo įrenginio registrus, jis įvykdo komandą XCHG kiekvienam takeliui (3). Vėliau "Kanalų įrenginio" resursas yra atlaisvinamas (4) ir sukuriamas bei atlaisvinamas pranešimas JobGorvernor apie darbo pabaigą. Pranešimas yra skiriamas būtent tam JobGorvernor, kuris atsiuntė "Pakrovimo paketo" resursą. Įvykdęs savo darbą procesas Loader vėl blokuojasi laukdamas "Pakrovimo paketas " resurso.
-
 \subsection{Procesas JobGovernor}
 Procesą JobGorvernor kuria procesas MainProc. Proceso JobGorvernor paskirtis – kurti, naikinti ir padėti procesui Virtuali
-mašina atlikti savo darbą. Padėti – tai atlikti veiksmus, kurių Virtuali mašina, procesoriui dirbant vartotojo režimu, nesugeba atlikti. Vienas JobGorvernor aptarnauja vieną virtualią mašiną. Procesas JobGorvernor pradeda darbą laukdamas varotojo atminties (1), kur bus perkelta vartotojo užduoties programa. Prašoma tiek takelių, kiek yra blokų. Gavęs "Vartotojo atmintis"
-resursą procesas atlaisvina resursą "Pakrovimo paketas" (2), skirtą Loader ir blokuojasi laukdamas pranešimo apie Loader darbo pabaigą(3). Perkėlus vartotojo užduoties programą į vartotojo atmintį, reikia atlaisvinti išorinę atmintį, kur ji buvo iki šiol(4). Dabar paprašoma dar vieno takelio vartotojo atminties, kur bus laikoma virtualios mašinos puslapių lentelė (5). Dabar
-puslapių lentelė yra užpildoma išskirtosios vartotojo atminties adresais. Dabar yra pasiruošta virtualios mašinos kūrimui, taigi sekantis žingsnis yra kurti procesą Virtuali mašina. Dabar JobGorvernor blokuosis(7) tol, kol negaus pranešimo iš proceso Interrupt apie įvykusį pertraukimą proceso Virtuali mašina metu.
+mašina atlikti savo darbą. Padėti – tai atlikti veiksmus, kurių Virtuali mašina, procesoriui dirbant vartotojo režimu, nesugeba atlikti. Vienas JobGorvernor aptarnauja vieną virtualią mašiną. Procesas JobGorvernor pradeda darbą laukdamas kanalų įrenginio (1), kad į vartotojo atmintį būtų perkelta programa. Gavęs "Kanalų įrenginys" resursą, procesas atlaisvina resursą "Užduotis kanalų įrenginiui" (2), skirtą ChannelDevice ir blokuojasi laukdamas pranešimo apie ChannelDevice darbo pabaigą (3). Perkėlus vartotojo užduoties programą į vartotojo atmintį, paprašoma dar vieno takelio vartotojo atminties, kur bus laikoma virtualios mašinos puslapių lentelė (4). Dabar puslapių lentelė yra užpildoma išskirtosios vartotojo atminties adresais. Dabar yra pasiruošta virtualios mašinos kūrimui, taigi sekantis žingsnis yra kurti procesą Virtuali mašina. Dabar JobGorvernor blokuosis(6) tol, kol negaus pranešimo iš proceso Interrupt apie įvykusį pertraukimą proceso Virtuali mašina metu.
 
-Gavęs pranešimą apie pertraukimą, JobGorvernor stabdo procesą Virtuali mašina(8). Yra tikrinama ar tai pertraukimas, stabdantis programą (PI, TI arba HALT) (9). Jei tai toks pertraukimas, naikinamas procesas "Virtuali mašina"(13), atlaisvinama jos užimta vartotojo atmintis (14) ir duodamas ženklas procesui MainProc apie tai, kad šis JobGorvernor jau baigė darbą ir turi būti sunaikintas. Ženklas - sukurtas ir atlaisvintas fiktyvus resursas "Užduotis būgne" su nuliniu vykdymo laiku (15). Kadangi šis procesas savo darbą jau baigė, tačiau dar nėra sunaikintas, jis blokuojasi laukdamas "Neegzistuojantis" resurso(16). Šio resurso
-JobGorvernor negaus, taigi jis blokuosis tol kol nebus sunaikintas.
+Gavęs pranešimą apie pertraukimą, JobGorvernor stabdo procesą Virtuali mašina (7). Yra tikrinama ar tai pertraukimas, stabdantis programą (PI, TI arba HALT) (8). Jei tai toks pertraukimas, naikinamas procesas "Virtuali mašina"(15), atlaisvinama jos užimta vartotojo atmintis (16) ir duodamas ženklas procesui MainProc apie tai, kad šis JobGorvernor jau baigė darbą ir turi būti sunaikintas. Ženklas - sukurtas ir atlaisvintas fiktyvus resursas "Užduotis būgne" su nuliniu vykdymo laiku (17). Kadangi šis procesas savo darbą jau baigė, tačiau dar nėra sunaikintas, jis blokuojasi laukdamas "Neegzistuojantis" resurso (18). Šio resurso JobGorvernor negaus, taigi jis blokuosis tol kol nebus sunaikintas.
 
 Anksčiau ar vėliau procesas MainProc gaus JobGorvernor atlaisvintą fiktyvų "Užduotis būgne" resursą ir sunaikins šį JobGorvernor procesą.
 
-Jeigu patikrinimas (9) rodo kad tai kitoks pertraukimas, laukiama resurso "kanalų įrenginys" šio pertraukimo apdorojimui (darbui su failais arba įvestimi/išvestimi).
+Jeigu patikrinimas (8) rodo kad tai kitoks pertraukimas, nustatoma, koks tai pertraukimas (9) ir laukiama resurso "kanalų įrenginys" šio pertraukimo apdorojimui (darbui su failais arba įvestimi/išvestimi) (10). Atlaisvinamas resursas "Užduotis kanalų įrenginiui" (11) ir laukiama, kol bus atliktas darbas ChannelDevice (12).
 
-Atlikus šiuos veiksmus yra aktyvuojama virtuali mašina(12), ir procesas užsiblokuoja laukdamas "Iš Interrupt" resurso(12,7).
+Atlikus šiuos veiksmus yra aktyvuojama virtuali mašina(14), ir procesas užsiblokuoja laukdamas "Iš Interrupt" resurso(14, 6).
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/JobGovernor.png} % diagrama
+    \includegraphics[width=1\linewidth]{doc/OS/nuotraukos/JobGovernor(2).png} % diagrama
     \caption{Procesas JobGovernor}
     \label{fig:placeholder}
 \end{figure}
@@ -286,7 +264,7 @@ Kiekviena virtuali mašina kūrimo metu laiko savo tėvo JobGorvernor identifika
 \subsection{Procesas PrintLine}
 Procesą PrintLine kuria ir naikina procesas StartStop. Šio proceso paskirtis – į išvedimo  srautą pasiųsti kokioje nors atmintyje esantį pranešimą.
 
-Proceso darbas prasideda blokavimusi dėl "Eilutė atmintyje" resurso(1).Šis resursas turi parametrą, nusakantį iš kurios atminties reikės pasiųsti eilutę į išvedimo srautą, bei atminties adresą, žymintį bloko numerį.Toliau procesas blokuojasi laukdamas leidimo dirbti su kanalų įrenginiu (2), atblokuotas jis nustato kanalo duomenų perdavimo kryptį ir adresą bei įvykdo komandą XCHG (3). Įvykdęs komandą, procesas atlaisvina pranešimą leidžiantį dirbti su kanalu(4). Procesas cikliškai blokuojasi pirmame savo žingsnyje – laukdamas "Eilutė atmintyje" resurso.
+Proceso darbas prasideda blokavimusi dėl "Eilutė atmintyje" resurso(1). Šis resursas turi parametrą, nusakantį iš kurios atminties reikės pasiųsti eilutę į išvedimo srautą, bei atminties adresą, žymintį bloko numerį.Toliau procesas blokuojasi laukdamas leidimo dirbti su kanalų įrenginiu (2), atblokuotas jis nustato kanalo duomenų perdavimo kryptį ir adresą bei įvykdo komandą XCHG (3). Įvykdęs komandą, procesas atlaisvina pranešimą leidžiantį dirbti su kanalu(4). Procesas cikliškai blokuojasi pirmame savo žingsnyje – laukdamas "Eilutė atmintyje" resurso.
 
 \begin{figure}[H]
     \centering
