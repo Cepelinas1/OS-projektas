@@ -17,40 +17,37 @@ class VirtualMachine {
     uint16_t PLR;
     uint32_t IC;
 
-    uint16_t BLOCK_COUNT = 16;
-    uint16_t WORDS_PER_BLOCK = 16;
-    uint16_t WORD_SIZE = 4;
-    uint16_t MEMORY_SIZE = BLOCK_COUNT * WORDS_PER_BLOCK;
-
-    uint16_t translateAddress(uint16_t virtualAddress){
-        uint16_t block = virtualAddress / (WORDS_PER_BLOCK * WORD_SIZE);
-        uint16_t offset = virtualAddress % (WORDS_PER_BLOCK * WORD_SIZE);
-
-        uint32_t physicalBlock = ram.getWord(PLR + block * 4);
-
-        return physicalBlock * WORDS_PER_BLOCK * WORD_SIZE + offset;
-    }
-
     public:
     bool halted = false;
 
     VirtualMachine(CPU &cpu, RAM &ram, uint16_t blocks[17], 
                     HardDrive& hardDrive, ChannelDevice& channelDevice)
                     : cpu(cpu), ram(ram), PLR(blocks[0] * 64),
-                    hardDrive(hardDrive), channelDevice(channelDevice) {
+                    hardDrive(hardDrive), channelDevice(channelDevice){
+        // Setting paging table with assigned blocks
         for(int i = 0; i < 16; ++i){
             ram.setWord(PLR + i * 4, blocks[i + 1]);
         }
     }
 
-    void run(){
-        cpu.PLR = PLR;
+    void testInterrupts(){
+        if((cpu.PI + cpu.SI) > 0 || cpu.TI == 0){
+            cpu.MODE = CPU::SUPERVISOR;
+            uint16_t address = 0;
+            if(cpu.SI == CPU::GD || cpu.SI == CPU::PD || cpu.SI == CPU::IN || cpu.SI == CPU::OU || cpu.SI == CPU::OPEN_FILE){
+            uint16_t instructionAddress = cpu.getPagingAddress(cpu.IC - 4);
 
-        cpu.run();
-    }
+            address = (ram.getByte(instructionAddress + 2) >= 'A' ?
+                       ram.getByte(instructionAddress + 2) - 'A' + 10 :
+                       ram.getByte(instructionAddress + 2) - '0') * 16;
 
-    void stop(){
-        halted = true;
+            address += (ram.getByte(instructionAddress + 3) >= 'A' ?
+                        ram.getByte(instructionAddress + 3) - 'A' + 10 :
+                        ram.getByte(instructionAddress + 3) - '0');
+            address *= 4;
+            }
+            interruptHandler(cpu.PI, cpu.SI, address);
+        }
     }
 
     void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address){
@@ -94,7 +91,7 @@ class VirtualMachine {
             uint32_t length = cpu.R2;
 
             if(id >= 16 || !openFiles[id]){
-                cout << "File is not open." << endl;
+                cout << "File is not open" << endl;
                 cpu.R1 = UINT32_MAX;
             }
             else{
@@ -116,7 +113,7 @@ class VirtualMachine {
             uint32_t length = cpu.R2; cout << hex << static_cast<long>(id) << " " << static_cast<long>(length) << "\n";
 
             if(id >= 16 || !openFiles[id]){
-                cout << "File is not open." << endl;
+                cout << "File is not open" << endl;
                 cpu.R1 = UINT32_MAX;
             }
             else{
@@ -164,9 +161,17 @@ class VirtualMachine {
         }
         else if(SI == CPU::OPEN_FILE){ // Open file
             uint32_t name1 = ram.getWord(cpu.getPagingAddress(address));
-            uint32_t name2 = ram.getWord(cpu.getPagingAddress(address + 4));cout << hex << static_cast<long>(name1) << " " << static_cast<long>(name2) << "\n";
+            uint32_t name2 = ram.getWord(cpu.getPagingAddress(address + 4));
 
-            uint32_t id = hardDrive.openFile(name1, name2);
+            channelDevice.ST = 0;
+            channelDevice.DT = ChannelDevice::DRIVE;
+            channelDevice.SB = name1;
+            channelDevice.DB = name2;
+
+            uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
+            cpu.executeInstruction(instruction);
+
+            uint32_t id = channelDevice.ID;
 
             if(id == UINT32_MAX || id >= 16){
                 cout << "File not found." << endl;
@@ -192,7 +197,14 @@ class VirtualMachine {
         else if(SI == CPU::DELETE_FILE){ // Delete file
             uint32_t id = cpu.R1;
 
-            if(id < 16 && hardDrive.deleteFile(id)){
+            if(id < 16){
+                channelDevice.ST = ChannelDevice::DRIVE;
+                channelDevice.DT = 0;
+                channelDevice.ID = id;
+
+                uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
+                cpu.executeInstruction(instruction);
+
                 openFiles[id] = false;
                 filePositions[id] = 0;
             }
@@ -216,6 +228,19 @@ class VirtualMachine {
 
         cpu.IC = savedIC;
         cpu.MODE = CPU::USER;
+    }
+
+    void run(){
+        cpu.PLR = PLR;
+
+        cpu.run();
+        testInterrupts();
+
+        IC = cpu.IC;
+    }
+
+    void stop(){
+        halted = true;
     }
 
     uint16_t getPLR() const {

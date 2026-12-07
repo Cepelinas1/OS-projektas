@@ -95,9 +95,9 @@ std::unique_ptr<VirtualMachine> createVM(uint32_t name1, uint32_t name2){
 
     cpu.PLR = vm->getPLR();
 
-    // Open program
+    // Open program file
     channelDevice.ST = 0;
-    channelDevice.DT = 0;
+    channelDevice.DT = ChannelDevice::DRIVE;
     channelDevice.SB = name1;
     channelDevice.DB = name2;
 
@@ -139,7 +139,6 @@ std::unique_ptr<VirtualMachine> createVM(uint32_t name1, uint32_t name2){
 
     cpu.executeInstruction(instruction);
 
-    // Initialize VM
     vm->setIC(entryPoint * 4);
 
     // cout << "\nPaging:\n";

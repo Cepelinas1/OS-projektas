@@ -291,21 +291,21 @@ class HardDrive{
 
     bool deleteFile(uint32_t id)
     {
-    if(id >= fileCount || files[id].startAddress == 0){
-        return false;
-    }
+        if(id >= fileCount || files[id].startAddress == 0){
+            return false;
+        }
 
-    uint32_t table = 12 + id * 16;
+        uint32_t table = 12 + id * 16;
 
-    writeWord(table, 0);
-    writeWord(table + 4, 0);
-    writeWord(table + 8, 0);
-    writeWord(table + 12, 0);
+        writeWord(table, 0);
+        writeWord(table + 4, 0);
+        writeWord(table + 8, 0);
+        writeWord(table + 12, 0);
 
-    files[id] = {0, 0, 0};
+        files[id] = {0, 0, 0};
 
-    fflush(disk);
-    return true;
+        fflush(disk);
+        return true;
     }
 
     uint32_t getFileSize(uint32_t id)
@@ -449,25 +449,25 @@ class CPU{
     }
 
     // Searching for interrupts
-    void testInterrupts(){
-        if((PI + SI) > 0 || TI == 0){
-            MODE = SUPERVISOR;
-            uint16_t address = 0;
-            if(SI == GD || SI == PD || SI == IN || SI == OU || SI == OPEN_FILE){
-            uint16_t instructionAddress = getPagingAddress(IC - 4);
+    // void testInterrupts(){
+    //     if((PI + SI) > 0 || TI == 0){
+    //         MODE = SUPERVISOR;
+    //         uint16_t address = 0;
+    //         if(SI == GD || SI == PD || SI == IN || SI == OU || SI == OPEN_FILE){
+    //         uint16_t instructionAddress = getPagingAddress(IC - 4);
 
-            address = (ram.getByte(instructionAddress + 2) >= 'A' ?
-                       ram.getByte(instructionAddress + 2) - 'A' + 10 :
-                       ram.getByte(instructionAddress + 2) - '0') * 16;
+    //         address = (ram.getByte(instructionAddress + 2) >= 'A' ?
+    //                    ram.getByte(instructionAddress + 2) - 'A' + 10 :
+    //                    ram.getByte(instructionAddress + 2) - '0') * 16;
 
-            address += (ram.getByte(instructionAddress + 3) >= 'A' ?
-                        ram.getByte(instructionAddress + 3) - 'A' + 10 :
-                        ram.getByte(instructionAddress + 3) - '0');
-            address *= 4;
-            }
-            interruptHandler(PI, SI, address);
-        }
-    }
+    //         address += (ram.getByte(instructionAddress + 3) >= 'A' ?
+    //                     ram.getByte(instructionAddress + 3) - 'A' + 10 :
+    //                     ram.getByte(instructionAddress + 3) - '0');
+    //         address *= 4;
+    //         }
+    //         interruptHandler(PI, SI, address);
+    //     }
+    // }
 
     // Executing instructions
     void executeInstruction(uint8_t instruction[4]){
@@ -752,7 +752,7 @@ class CPU{
         }
 
         --TI;
-        testInterrupts();
+        //testInterrupts(); //Moved testing to VM
     }
 
     void run(){
@@ -836,10 +836,15 @@ inline void ChannelDevice::run(){
     else if(ST == INPUT && DT == OUTPUT){
         // NOT USED
     }
-    else if(ST == 0 && DT == 0){
+    else if(ST == 0 && DT == DRIVE){
         ID = drive.openFile(SB, DB);
         if(ID != UINT32_MAX){
             SN = drive.getFileSize(ID);
+        }
+    }
+    else if(ST == DRIVE && DT == 0){
+        if(ID != UINT32_MAX){
+            drive.deleteFile(ID);
         }
     }
 }
