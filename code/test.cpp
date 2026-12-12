@@ -150,51 +150,52 @@ std::unique_ptr<VirtualMachine> createVM(uint32_t name1, uint32_t name2){
 }
 
 int main(){
-    uint32_t name11 = 0x494E4C4F; // INLO
-    uint32_t name12 = 0x4F504558; // OPEX
+    start:
 
-    uint32_t name21 = 0x494E504F; // INPO
-    uint32_t name22 = 0x55544558; // UTEX
+    cpu.MODE = CPU::SUPERVISOR;
 
-    uint32_t name31 = 0x46544553; // FTES
-    uint32_t name32 = 0x54534558; // TSEX
+    // uint32_t name11 = 0x494E4C4F; // INLO
+    // uint32_t name12 = 0x4F504558; // OPEX
 
-    auto vm1 = createVM(name11, name12);
-    if(!vm1){
-        return 1;
-    }
+    // uint32_t name21 = 0x494E504F; // INPO
+    // uint32_t name22 = 0x55544558; // UTEX
 
-    auto vm2 = createVM(name21, name22);
-    if(!vm2){
-        return 1;
-    }
+    // uint32_t name31 = 0x46544553; // FTES
+    // uint32_t name32 = 0x54534558; // TSEX
 
-    auto vm3 = createVM(name31, name32);
-    if(!vm3){
-        return 1;
-    }
+    std::unique_ptr<VirtualMachine> tempVM;
+    VirtualMachine* vm = NULL;
+    while(tempVM == NULL){
+        cout << "Type the name of a program: ";
+        string input;
+        cin >> input;
 
-    VirtualMachine* vm = vm1.get();
-
-    cout << "\nPICK PROGRAM 1, 2 or 3 > ";
-    char input;
-    while((input = getchar()) != EOF){
         char c;
         while((c = getchar()) != '\n' && c != EOF);
-        cout << "\nPICK PROGRAM 1, 2 or 3 > ";
-        if(input == '1'){
-            vm = vm1.get();
-            break;
+
+        uint32_t name1;
+        uint32_t name2;
+
+        for(char &c : input){
+            c = toupper((unsigned char)c);
         }
-        else if(input == '2'){
-            vm = vm2.get();
-            break;
+
+        if(input.length() != 8){
+            cout << "Invalid name length >:^(\n" << endl;
         }
-        else if(input == '3'){
-            vm = vm3.get();
-            break;
+        else{
+            name1 = 0;
+            name2 = 0;
+
+            for(int i = 0; i < 4; i++) {
+                name1 = (name1 << 8) | (unsigned char)input[i];
+                name2 = (name2 << 8) | (unsigned char)input[i + 4];
+            }
+            tempVM = createVM(name1, name2);
         }
     }
+
+    vm = tempVM.get();
 
     cout << "\nSTARTING PROGRAM :^)\n";
     cout << "'a' to advance, 'm' to print memory, 'r' to print all memory, 'c' to print channel device registers, 'd' to print hard drive information, 'f' to run in full \n";
@@ -207,6 +208,7 @@ int main(){
     cpu.TI = 10;
     cpu.MODE = CPU::USER;
 
+    char input;
     while(!vm->halted && input != 'f' && (input = getchar()) != EOF){
         char c;
         while((c = getchar()) != '\n' && c != EOF);
@@ -268,6 +270,7 @@ int main(){
         }
     }
 
-    cout << "\nPROGRAM HALTED >:^(";
+    cout << "\nPROGRAM HALTED >:^(\n";
+    // goto start;
 }
 
