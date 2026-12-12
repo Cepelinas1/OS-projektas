@@ -17,11 +17,9 @@ class Resource{
     string name;
     Process *creator = NULL;
     ElementList *list = NULL;
-    vector<ProcessList*> waitingProc;
-    IntegerList *waitingCount = NULL;
+    vector<Process*> waitingProc;
     Kernel *kernel = NULL;
     ResourceList *resourceList = NULL;
-    List *waitingProcPoint = NULL;
 };
 
 class ResourceList{
@@ -41,7 +39,7 @@ class ResourceList{
     }
 
     void remove(Resource *resource) {
-        Resource* index = find(resources.begin(), resources.end(), resource);
+        auto index = find(resources.begin(), resources.end(), resource);
 
         if (index != resources.end()) {
             resources.erase(index);
@@ -68,6 +66,8 @@ class ResElement{
     bool retList = false;
 
     void *data = NULL;
+    Resource *resource = NULL;
+    Process *owner = NULL;
 };
 
 class ElementList{
@@ -80,6 +80,7 @@ class ElementList{
         element.push_back(resElement);
         ++count;
         resElement->elementList = this;
+        resElement->resource = resource;
     }
     
     ResElement* take(){
