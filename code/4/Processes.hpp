@@ -127,7 +127,7 @@ class ProcessList{
 Process::Process(Kernel *kernel, int id, string userName, int priority, Process *parent)
             : kernel(kernel), id(id), userName(userName), priority(priority), parent(parent) {
     state = READY;
-    step = 0;
+    step = 1;
 
     list = NULL;
     savedRegisters = new SavedRegisters();
@@ -169,6 +169,15 @@ class Kernel{
             parent->children->add(process);
 
         return process;
+    }
+
+    void addProcess(Process *process) {
+        if (process == NULL) {
+            return;
+        }
+
+        processes->add(process);
+        readyProc->add(process);
     }
 
     void destroyProcess(Process *process) {
@@ -240,6 +249,7 @@ class Kernel{
 
         schedule();
     }
+
     void startProcess(Process *process) {
         if (process == NULL) {
             return;
