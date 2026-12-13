@@ -70,8 +70,7 @@ class Process{
     string userName;
     int step;
 
-    Resource *waitingFor = nullptr;
-    int requestedCount = 0;
+    string blockedFor;
 
     Process(Kernel *kernel, int id, string userName, int priority, Process *parent);
 
@@ -87,6 +86,7 @@ class ProcessList{
     Kernel *kernel = NULL;
     int count;
     vector<Process*> processes;
+    vector<Process*> blockedProcesses;
 
     ProcessList(Kernel *kernel) : kernel(kernel) {
         count = 0;
@@ -150,6 +150,8 @@ class Kernel{
     int nextProcessID = 1;
     int nextResourceID = 1;
 
+    vector<Process*> blockedProcesses;
+
     Kernel(CPU *realMachine) : realMachine(realMachine) {
         processes = new ProcessList(this);
         resources = new ResourceList(this);
@@ -176,6 +178,9 @@ class Kernel{
             return;
         }
 
+        process->id = nextProcessID;
+        ++nextProcessID;
+
         processes->add(process);
         readyProc->add(process);
     }
@@ -193,10 +198,17 @@ class Kernel{
             destroyResource(process->createdRes.back());
         }
 
-        if (process->waitingFor != NULL) {
-            vector<Process*> &waiting = process->waitingFor->waitingProc;
+        if (!process->blockedFor.empty()) {
+            blockedProcesses.erase(remove(blockedProcesses.begin(), blockedProcesses.end(), process), blockedProcesses.end());
 
-            waiting.erase(remove(waiting.begin(), waiting.end(), process), waiting.end());
+            Resource *resource = resources->find(process->blockedFor);
+
+            if (resource != NULL) {
+                resource->blockedProcesses.erase(
+                    remove(resource->blockedProcesses.begin(), resource->blockedProcesses.end(), process),
+                    resource->blockedProcesses.end()
+                );
+            }
         }
 
         while (!process->ownedRes.empty()) {
@@ -212,6 +224,7 @@ class Kernel{
             process->list->remove(process);
         }
 
+        processes->remove(process);
         readyProc->remove(process);
         runProc->remove(process);
         blockedProc->remove(process);
@@ -289,6 +302,22 @@ class Kernel{
             resource->list->add(element);
         }
 
+        int i = 0;
+
+        while (i < blockedProcesses.size()) {
+            Process *process = blockedProcesses[i];
+
+            if (process->blockedFor == name) {
+                resource->blockedProcesses.push_back(process);
+                blockedProcesses.erase(blockedProcesses.begin() + i);
+            }
+            else {
+                ++i;
+            }
+        }
+
+        allocateResource(resource);
+
         return resource;
     }
 
@@ -297,21 +326,18 @@ class Kernel{
             return;
         }
 
-        for (Process *process : resource->waitingProc) {
-            if (process->state == BLOCK) {
-                blockedProc->remove(process);
-                process->state = READY;
-                readyProc->add(process);
-            }
-            else if (process->state == BLOCKSTOP) {
-                process->state = READYSTOP;
+        while (!resource->blockedProcesses.empty()) {
+            Process *process = resource->blockedProcesses.back();
+            resource->blockedProcesses.pop_back();
+
+            auto current = blockedProcesses.begin();
+
+            while (current != blockedProcesses.end() && (*current)->priority >= process->priority) {
+                ++current;
             }
 
-            process->waitingFor = NULL;
-            process->requestedCount = 0;
+            blockedProcesses.insert(current, process);
         }
-
-        resource->waitingProc.clear();
 
         for (ResElement *element : resource->list->element) {
             delete element;
@@ -333,67 +359,53 @@ class Kernel{
         schedule();
     }
 
-    bool requestResource(Process *process, Resource *resource, int amount) {
-        if (process == NULL || resource == NULL || amount <= 0) {
+    bool requestResource(Process *process, string resourceName) {
+        if (process == NULL || resourceName.empty()) {
             return false;
         }
 
-        if (resource->list->count >= amount) {
-            vector<ResElement*> selected;
+        Resource *resource = resources->find(resourceName);
 
-            for (ResElement *element : resource->list->element) {
-                if (element->receiver == NULL || element->receiver == process) {
-                    selected.push_back(element);
+        if (resource != NULL && resource->list->count > 0) {
+            ResElement *element = resource->list->take();
 
-                    if (selected.size() == amount) {
-                        break;
-                    }
-                }
-            }
+            element->owner = process;
+            process->ownedRes.push_back(element);
 
-            if (selected.size() == amount) {
-                for (ResElement *element : selected) {
-                    resource->list->element.erase(
-                        remove(resource->list->element.begin(),
-                            resource->list->element.end(), element),
-                        resource->list->element.end()
-                    );
-
-                    resource->list->count--;
-
-                    element->elementList = NULL;
-                    element->owner = process;
-
-                    process->ownedRes.push_back(element);
-                }
-
-                return true;
-            }
+            return true;
         }
 
-        process->waitingFor = resource;
-        process->requestedCount = amount;
+        process->blockedFor = resourceName;
         process->state = BLOCK;
 
-        if (process->list != nullptr) {
+        if (process->list != NULL) {
             process->list->remove(process);
         }
 
         if (process != currentProcess) {
-            if (process->list != NULL) {
-                process->list->remove(process);
-            }
-
             blockedProc->add(process);
         }
 
-        auto current = resource->waitingProc.begin();
+        if (resource != NULL) {
+            auto current = resource->blockedProcesses.begin();
 
-        while (current != resource->waitingProc.end() && (*current)->priority >= process->priority) {
-            ++current;
+            while (current != resource->blockedProcesses.end() &&
+                (*current)->priority >= process->priority) {
+                ++current;
+            }
+
+            resource->blockedProcesses.insert(current, process);
         }
+        else {
+            auto current = blockedProcesses.begin();
 
-        resource->waitingProc.insert(current, process);
+            while (current != blockedProcesses.end() &&
+                (*current)->priority >= process->priority) {
+                ++current;
+            }
+
+            blockedProcesses.insert(current, process);
+        }
 
         schedule();
 
@@ -419,61 +431,50 @@ class Kernel{
     }
 
     void allocateResource(Resource *resource) {
-        int i = 0;
         bool allocated = false;
 
-        while (i < resource->waitingProc.size()) {
-            Process *process = resource->waitingProc[i];
+        while (!resource->blockedProcesses.empty() && resource->list->count > 0) {
+            Process *process = resource->blockedProcesses[0];
+            ResElement *element = NULL;
 
-            if (resource->list->count < process->requestedCount) {
-                ++i;
-            }
-            else{
-                vector<ResElement*> selected;
-
-                for (ResElement *element : resource->list->element) {
-                    if (element->receiver == NULL || element->receiver == process) {
-                        selected.push_back(element);
-
-                        if (selected.size() == process->requestedCount){
-                            break;
-                        }
-                    }
-                }
-
-                if (selected.size() < process->requestedCount) {
-                    i++;
-                }
-                else{
-                    for (ResElement *element : selected) {
-                        resource->list->element.erase(remove(resource->list->element.begin(),
-                                resource->list->element.end(), element), resource->list->element.end());
-
-                        resource->list->count--;
-
-                        element->elementList = NULL;
-                        element->owner = process;
-
-                        process->ownedRes.push_back(element);
-                    }
-
-                    resource->waitingProc.erase(resource->waitingProc.begin() + i);
-
-                    process->waitingFor = NULL;
-                    process->requestedCount = 0;
-
-                    if (process->state == BLOCK) {
-                        blockedProc->remove(process);
-                        process->state = READY;
-                        readyProc->add(process);
-                    }
-                    else if (process->state == BLOCKSTOP) {
-                        process->state = READYSTOP;
-                    }
-
-                    allocated = true;
+            for (ResElement *current : resource->list->element) {
+                if (current->receiver == NULL || current->receiver == process) {
+                    element = current;
+                    break;
                 }
             }
+
+            if (element == NULL) {
+                break;
+            }
+
+            resource->list->element.erase(
+                remove(resource->list->element.begin(),
+                    resource->list->element.end(), element),
+                resource->list->element.end()
+            );
+
+            resource->list->count--;
+
+            element->elementList = NULL;
+            element->owner = process;
+
+            process->ownedRes.push_back(element);
+
+            resource->blockedProcesses.erase(resource->blockedProcesses.begin());
+
+            process->blockedFor = "";
+
+            if (process->state == BLOCK) {
+                blockedProc->remove(process);
+                process->state = READY;
+                readyProc->add(process);
+            }
+            else if (process->state == BLOCKSTOP) {
+                process->state = READYSTOP;
+            }
+
+            allocated = true;
         }
 
         if (allocated) {

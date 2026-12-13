@@ -196,7 +196,7 @@ class StartStop : public Process{
 
                 ++step;
                 break;
-            case 3: // requestResource probably needs to be remade because "MOS end" doesn't exist yet, waitingFor needs to be a string then.
+            case 3:
                 kernel->requestResource(this, kernel->resources->find("MOS end"), 1);
                 ++step;
                 break;
