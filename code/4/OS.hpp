@@ -43,7 +43,7 @@ class ReadFromInterface : public Process{
 
                         delete input;
                         element->data = NULL;
-                        kernel->releaseResource(element->resource, element);
+                        ownedRes.erase(remove(ownedRes.begin(), ownedRes.end(), element), ownedRes.end());
                         break;
                     }
                 }
@@ -152,6 +152,7 @@ class ReadFromInterface : public Process{
                 ResElement *element = new ResElement;
                 element->data = data;
                 resource->list->add(element);
+                kernel->allocateResource(resource);
 
                 step = 1;
                 break;
@@ -427,6 +428,7 @@ public:
                 element->data = data;
                 element->sender = this;
                 resource->list->add(element);
+                kernel->allocateResource(resource);
 
                 ++step;
                 break;
@@ -437,7 +439,7 @@ public:
                 ++step;
                 break;
 
-            case 4: {
+            case 4: {cout<<"\nGOT HERE DUMBASS\n";
                 // Consume the ChannelDevice response.
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "From ChannelDevice") {
