@@ -167,8 +167,9 @@ class Kernel{
         processes->add(process);
         readyProc->add(process);
 
-        if (parent != nullptr)
+        if (parent != NULL){
             parent->children->add(process);
+        }
 
         return process;
     }
@@ -280,7 +281,7 @@ class Kernel{
         schedule();
     }
 
-    Resource* createResource(Process *creator, string name, int initialElements) {
+    Resource* createResource(Process *creator, string name) {
         Resource *resource = new Resource;
 
         resource->id = nextResourceID;
