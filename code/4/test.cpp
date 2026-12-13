@@ -4,6 +4,7 @@
 #include <memory>
 #include <thread>
 #include <chrono>
+#include <conio.h>
 
 using namespace std;
 
@@ -40,26 +41,32 @@ int main() {
     cout << "Enter a program name when requested." << endl;
 
     while (kernel.processes->count > 0) {
+        // Keyboard input for ReadFromInterface.
+        if (_kbhit()) {
+            char input = _getch();
 
-        Process *process = kernel.currentProcess;
+            Resource *resource =
+                kernel.resources->find("From user interface");
 
-        if (process == nullptr) {
+            if (resource != NULL) {
+                ResElement *element = new ResElement;
+                element->data = new char(input);
+
+                resource->list->add(element);
+                kernel.allocateResource(resource);
+            }
+        }
+
+        if (kernel.currentProcess == NULL) {
             kernel.schedule();
 
-            if (kernel.currentProcess == nullptr) {
+            if (kernel.currentProcess == NULL) {
                 cout << "No runnable processes. OS is blocked." << endl;
                 break;
             }
-
-            continue;
         }
 
-        if (process->state == RUN) {
-            process->executeStep();
-        }
-
-        // Small delay so the output is readable while debugging.
-        this_thread::sleep_for(chrono::milliseconds(1));
+        kernel.currentProcess->executeStep();
     }
 
     cout << "MOS stopped." << endl;

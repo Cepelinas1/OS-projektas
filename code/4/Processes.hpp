@@ -271,6 +271,18 @@ class Kernel{
     }
 
     Resource* createResource(Process *creator, string name, int initialElements = 1) {
+        Resource *existing = resources->find(name);
+
+        if (existing != NULL) {
+            for (int i = 0; i < initialElements; ++i) {
+                ResElement *element = new ResElement;
+                existing->list->add(element);
+            }
+
+            allocateResource(existing);
+            return existing;
+        }
+
         Resource *resource = new Resource;
 
         resource->id = nextResourceID;

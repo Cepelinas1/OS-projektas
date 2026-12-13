@@ -90,10 +90,12 @@ class ReadFromInterface : public Process{
                 }
 
                 uint32_t *channelDeviceRegisters = new uint32_t[7] {name1, name2, 0, 0, 0, 0, ChannelDevice::DRIVE};
-                Resource *resource = kernel->createResource(this, "Task for ChannelDevice");
+                Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
                 ResElement *element = new ResElement;
                 element->data = channelDeviceRegisters;
+                element->sender = this;
                 resource->list->add(element);
+                kernel->allocateResource(resource);
 
                 ++step;
                 break;
@@ -121,10 +123,12 @@ class ReadFromInterface : public Process{
                 break;
             case 8: {
                 uint32_t *channelDeviceRegisters = new uint32_t[7] {0, 0, 0, currentFileSize, currentFileID, ChannelDevice::DRIVE, ChannelDevice::SUPERVISORMEM};
-                Resource *resource = kernel->createResource(this, "Task for ChannelDevice");
+                Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
                 ResElement *element = new ResElement;
                 element->data = channelDeviceRegisters;
+                element->sender = this;
                 resource->list->add(element);
+                kernel->allocateResource(resource);
 
                 ++step;
                 break;
@@ -684,6 +688,7 @@ class ChannelDeviceProc : public Process{
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "Task for ChannelDevice") {
                         Resource *resource = element->resource;
+                        currentSender = element->sender;
 
                         uint32_t *data = static_cast<uint32_t*>(element->data);
                         
@@ -710,15 +715,15 @@ class ChannelDeviceProc : public Process{
             case 3: {
                 ResElement *channelResource = NULL;
 
-                for (ResElement *element : ownedRes) {
+                for (ResElement *element : currentSender->ownedRes) {
                     if (element->resource->name == "Channel device") {
                         channelResource = element;
-                        currentSender = element->sender;
                         break;
                     }
                 }
 
-                if (channelResource != NULL){
+                if (channelResource != NULL) {
+                    kernel->transferResource(currentSender, this, channelResource);
                     kernel->releaseResource(channelResource->resource, channelResource);
                 }
 
@@ -728,11 +733,12 @@ class ChannelDeviceProc : public Process{
             case 4: {
                 uint32_t *channelDeviceRegisters = new uint32_t[7] {channelDevice.SB, channelDevice.DB, 
                     channelDevice.OF, channelDevice.SN, channelDevice.ID, channelDevice.ST, channelDevice.DT};
-                Resource *resource = kernel->createResource(this, "From ChannelDevice");
+                Resource *resource = kernel->createResource(this, "From ChannelDevice", 0);
                 ResElement *element = new ResElement;
                 element->data = channelDeviceRegisters;
                 element->receiver = currentSender;
                 resource->list->add(element);
+                kernel->allocateResource(resource);
 
                 step = 1;
                 break;
@@ -833,6 +839,22 @@ class PrintLine : public Process{
     }
 };
 
+class Idle : public Process{
+    public:
+    Idle(Kernel *kernel, int id, string userName, int priority, Process *parent) 
+                : Process(kernel, id, userName, priority, parent) {}
+
+    ~Idle(){
+
+    }
+
+    void executeStep(){//cout<<"\nI'M IDLE\n";
+        switch(step){
+            case 1:
+                break;
+        }
+    }
+};
 
 class StartStop : public Process{
     private:
@@ -877,13 +899,17 @@ class StartStop : public Process{
                 children->add(mainProc);
                 kernel->addProcess(mainProc);
 
-                Interrupt *interrupt = new Interrupt(kernel, 0, "MainProc", 99, this);
+                Interrupt *interrupt = new Interrupt(kernel, 0, "Interrupt", 99, this);
                 children->add(interrupt);
                 kernel->addProcess(interrupt);
 
-                PrintLine *printLine = new PrintLine(kernel, 0, "MainProc", 99, this);
+                PrintLine *printLine = new PrintLine(kernel, 0, "PrintLine", 99, this);
                 children->add(printLine);
                 kernel->addProcess(printLine);
+
+                Idle *idle = new Idle(kernel, 0, "Idle", 1, this);
+                children->add(idle);
+                kernel->addProcess(idle);
 
                 ++step;
                 break;
@@ -908,23 +934,6 @@ class StartStop : public Process{
                 kernel->destroyProcess(this);
                 break;
 
-        }
-    }
-};
-
-class Idle : public Process{
-    public:
-    Idle(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
-
-    ~Idle(){
-
-    }
-
-    void executeStep(){
-        switch(step){
-            case 1:
-                break;
         }
     }
 };
