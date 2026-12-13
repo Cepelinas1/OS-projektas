@@ -90,7 +90,7 @@ class ReadFromInterface : public Process{
                 }
 
                 uint32_t *channelDeviceRegisters = new uint32_t[7] {name1, name2, 0, 0, 0, 0, ChannelDevice::DRIVE};
-                Resource *resource = kernel->createResource(this, "Task for ChannelDevice");
+                Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
                 ResElement *element = new ResElement;
                 element->data = channelDeviceRegisters;
                 resource->list->add(element);
@@ -121,7 +121,7 @@ class ReadFromInterface : public Process{
                 break;
             case 8: {
                 uint32_t *channelDeviceRegisters = new uint32_t[7] {0, 0, 0, currentFileSize, currentFileID, ChannelDevice::DRIVE, ChannelDevice::SUPERVISORMEM};
-                Resource *resource = kernel->createResource(this, "Task for ChannelDevice");
+                Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
                 ResElement *element = new ResElement;
                 element->data = channelDeviceRegisters;
                 resource->list->add(element);
@@ -711,7 +711,7 @@ class ChannelDeviceProc : public Process{
                 ResElement *channelResource = NULL;
 
                 for (ResElement *element : ownedRes) {
-                    if (element->resource->name == "Channel device") {
+                    if (element->resource->name == "ChannelDevice") {
                         channelResource = element;
                         currentSender = element->sender;
                         break;
