@@ -1,5 +1,6 @@
 #pragma once
-//#include "RM.hpp"
+
+#include "RM.hpp"
 #include <cstdint>
 #include <vector>
 
@@ -11,7 +12,7 @@ class VirtualMachine {
     RAM &ram;
     HardDrive& hardDrive;
     ChannelDevice& channelDevice;
-    bool openFiles[16];
+    bool openFiles[16] = {};
     uint32_t filePositions[16] = {};
 
     uint16_t PLR;
@@ -253,5 +254,6 @@ class VirtualMachine {
 
     void setIC(uint32_t IC) {
         this->IC = IC;
+        cpu.IC = IC;
     }
 };

@@ -1,4 +1,11 @@
+#pragma once
+
 #include "Processes.hpp"
+#include "VM.hpp"
+#include "RamManager.hpp"
+#include <iostream>
+#include <string>
+#include <cstdint>
 
 class ReadFromInterface : public Process{
     private:
@@ -126,7 +133,7 @@ class ReadFromInterface : public Process{
                 kernel->requestResource(this, "From ChannelDevice");
                 ++step;
                 break;
-            case 10:
+            case 10: {
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "From ChannelDevice") {
                         Resource *resource = element->resource;
@@ -135,40 +142,479 @@ class ReadFromInterface : public Process{
                     }
                 }
 
-                kernel->createResource(this, "Task in supervisor memory", 1);
+                uint32_t *data = new uint32_t[2] {currentFileSize, currentFileID};
+
+                Resource *resource = kernel->createResource(this, "Task in supervisor memory", 0);
+                ResElement *element = new ResElement;
+                element->data = data;
+                resource->list->add(element);
+
                 step = 1;
                 break;
+            }
             case 11:
                 kernel->createResource(this, "MOS end", 1);
                 step = 1;
                 break;
         }
     }
-}
+};
 
-class JCL : public Process{
+class JCL : public Process {
+private:
+    RAM &ram;
+
+    uint32_t programSize = 0;
+    uint32_t entryPoint = 0;
+
+    vector<uint32_t> programBlocks;
+
+public:
+    JCL(Kernel *kernel, int id, string userName, int priority,
+        Process *parent, RAM &ram)
+        : Process(kernel, id, userName, priority, parent), ram(ram) {}
+
+    void executeStep() {
+        switch(step) {
+            case 1:
+                kernel->requestResource(this, "Task in supervisor memory");
+                ++step;
+                break;
+
+            case 2: {
+                programBlocks.clear();
+
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Task in supervisor memory") {
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+                        programSize = data[0];
+
+                        delete[] data;
+                        element->data = NULL;
+                        break;
+                    }
+                }
+
+                ++step;
+                break;
+            }
+
+            case 3:
+                entryPoint = ram.getWord(0);
+
+                if (programSize < 8 || programSize > 1024 ||
+                    entryPoint * 4 >= programSize - 4) {
+                    step = 5;
+                }
+                else {
+                    step = 7;
+                }
+                break;
+
+            case 5: {
+                string *message = new string(
+                    "Trūksta pirmos instrukcijos adreso vartotojo programoje"
+                );
+
+                Resource *resource = kernel->createResource(this, "Line in memory");
+                ResElement *element = new ResElement;
+                element->data = message;
+                resource->list->add(element);
+
+                step = 6;
+                break;
+            }
+
+            case 6:
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Task in supervisor memory") {
+                        kernel->releaseResource(element->resource, element);
+                        break;
+                    }
+                }
+
+                step = 1;
+                break;
+
+            case 7:
+                if (programBlocks.size() * 256 + 4 >= programSize) {
+                    step = 11;
+                }
+                else {
+                    programBlocks.push_back(
+                        static_cast<uint32_t>(programBlocks.size())
+                    );
+                    ++step;
+                }
+                break;
+
+            case 8:
+                step = 7;
+                break;
+
+            case 11:
+                if (programBlocks.empty()) {
+                    step = 13;
+                }
+                else {
+                    step = 12;
+                }
+                break;
+
+            case 12: {
+                uint32_t *data = new uint32_t[3] {
+                    programSize,
+                    entryPoint,
+                    static_cast<uint32_t>(programBlocks.size())
+                };
+
+                Resource *resource = kernel->createResource(this, "Task in drum");
+                ResElement *element = new ResElement;
+                element->data = data;
+                resource->list->add(element);
+
+                step = 1;
+                break;
+            }
+
+            case 13:
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Task in supervisor memory") {
+                        kernel->releaseResource(element->resource, element);
+                        break;
+                    }
+                }
+
+                step = 1;
+                break;
+        }
+    }
+};
+
+class VMProcess : public Process{
+    private:
+    VirtualMachine *vm;
+
     public:
-    JCL(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
+    VMProcess(Kernel *kernel, int id, string userName, int priority, Process *parent, VirtualMachine *vm) 
+                : Process(kernel, id, userName, priority, parent), vm(vm) {}
 
-    ~JCL(){
+    ~VMProcess(){
 
     }
 
     void executeStep(){
+        CPU *cpu = kernel->realMachine;
         switch(step){
-            case 1:
+            case 1:{
+                cpu->MODE = CPU::USER;
+                ++step;
                 break;
-            case 2:
+        }
+            case 2:{
+                vm->run();
+                if(cpu->PI + cpu->SI > 0 || cpu->TI == 0){
+                    ++step;
+                }
+                break;
+            }
+            case 3: {
+                ResElement *element = new ResElement;
+                element->sender = this;
+                step = 1;
+                kernel->releaseResource(kernel->resources->find("Interrupt"), element);
+                break;
+            }
+        }
+    }
+};
+
+class JobGovernor : public Process {
+private:
+    RamManager &ramManager;
+    RAM &ram;
+    CPU &cpu;
+    HardDrive &hardDrive;
+    ChannelDevice &channelDevice;
+
+    uint32_t programSize = 0;
+    uint32_t entryPoint = 0;
+
+    uint16_t blocks[17] = {};
+    VirtualMachine *vm = NULL;
+    VMProcess *vmProcess = NULL;
+
+    int interruptType = 0;
+
+    void transferSupervisorMemory() {
+        Process *readProcess = NULL;
+
+        for (Process *process : parent->parent->children->processes) {
+            if (process->userName == "ReadFromInterface") {
+                readProcess = process;
+                break;
+            }
+        }
+
+        if (readProcess != NULL) {
+            for (ResElement *element : readProcess->ownedRes) {
+                if (element->resource->name == "Supervisor memory") {
+                    kernel->transferResource(readProcess, this, element);
+                    break;
+                }
+            }
+        }
+    }
+
+    void releaseUserMemory() {
+        ramManager.unassign(blocks, 17);
+    }
+
+public:
+    JobGovernor(Kernel *kernel, int id, string userName, int priority,
+                Process *parent, RamManager &ramManager, RAM &ram,
+                CPU &cpu, HardDrive &hardDrive, ChannelDevice &channelDevice)
+        : Process(kernel, id, userName, priority, parent),
+          ramManager(ramManager), ram(ram), cpu(cpu),
+          hardDrive(hardDrive), channelDevice(channelDevice) {}
+
+    ~JobGovernor() {}
+
+    void executeStep() {
+        switch(step) {
+            case 1:
+                kernel->requestResource(this, "Channel device");
+                ++step;
+                break;
+
+            case 2: {
+                // Read the validated program information.
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Task in drum") {
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+
+                        programSize = data[0];
+                        entryPoint = data[1];
+
+                        delete[] data;
+                        element->data = NULL;
+
+                        kernel->releaseResource(element->resource, element);
+                        break;
+                    }
+                }
+
+                // Transfer the supervisor-memory reservation to this process.
+                transferSupervisorMemory();
+
+                // Ask ChannelDevice to copy the program into user memory.
+                uint32_t *data = new uint32_t[7] {
+                    4,                  // SB: supervisor memory address
+                    0,                  // DB: user memory address
+                    0,                  // OF
+                    programSize - 4,    // SN: program size without header
+                    0,                  // ID
+                    ChannelDevice::SUPERVISORMEM,
+                    ChannelDevice::USERMEM
+                };
+
+                Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
+                ResElement *element = new ResElement;
+                element->data = data;
+                element->sender = this;
+                resource->list->add(element);
+
+                ++step;
+                break;
+            }
+
+            case 3:
+                kernel->requestResource(this, "From ChannelDevice");
+                ++step;
+                break;
+
+            case 4: {
+                // Consume the ChannelDevice response.
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "From ChannelDevice") {
+                        Resource *resource = element->resource;
+
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+                        delete[] data;
+                        element->data = NULL;
+
+                        kernel->destroyResource(resource);
+                        break;
+                    }
+                }
+
+                // Allocate the page-table block and all 16 user-memory blocks.
+                if (!ramManager.assign(blocks, 17)) {
+                    cout << "Not enough physical memory for VM." << endl;
+                    step = 15;
+                }
+                else {
+                    ++step;
+                }
+                break;
+            }
+
+            case 5: {
+                // Create the actual virtual machine.
+                vm = new VirtualMachine(cpu, ram, blocks, hardDrive, channelDevice);
+                vm->setIC(entryPoint * 4);
+
+                // Create the simulated OS process for the VM.
+                vmProcess = new VMProcess(kernel, 0, "VirtualMachine", 70, this, vm);
+
+                children->add(vmProcess);
+                kernel->addProcess(vmProcess);
+
+                ++step;
+                break;
+            }
+
+            case 6:
+                kernel->requestResource(this, "From interrupt");
+                ++step;
+                break;
+
+            case 7:
+                // Stop the VM while its interrupt is being handled.
+                if (vmProcess != NULL) {
+                    vmProcess->state = BLOCK;
+                }
+
+                ++step;
+                break;
+
+            case 8:
+                if (vm->halted || interruptType == 1) {
+                    step = 15;
+                }
+                else {
+                    step = 9;
+                }
+                break;
+
+            case 9: {
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "From interrupt") {
+                        int *data = static_cast<int*>(element->data);
+                        interruptType = *data;
+
+                        delete data;
+                        element->data = NULL;
+
+                        kernel->destroyResource(element->resource);
+                        break;
+                    }
+                }
+
+                ++step;
+                break;
+            }
+
+            case 10:
+                kernel->requestResource(this, "Channel device");
+                ++step;
+                break;
+
+            case 11:
+                // The interrupt handler prepares the ChannelDevice request.
+                // The actual request must be supplied by the interrupt handler.
+                ++step;
+                break;
+
+            case 12:
+                kernel->requestResource(this, "From ChannelDevice");
+                ++step;
+                break;
+
+            case 13:
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "From ChannelDevice") {
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+
+                        delete[] data;
+                        element->data = NULL;
+
+                        kernel->destroyResource(element->resource);
+                        break;
+                    }
+                }
+
+                ++step;
+                break;
+
+            case 14:
+                if (vmProcess != NULL) {
+                    vmProcess->state = READY;
+                    kernel->readyProc->add(vmProcess);
+                }
+
+                step = 6;
+                break;
+
+            case 15:
+                if (vmProcess != NULL) {
+                    kernel->destroyProcess(vmProcess);
+                    vmProcess = NULL;
+                }
+
+                if (vm != NULL) {
+                    delete vm;
+                    vm = NULL;
+                }
+
+                ++step;
+                break;
+
+            case 16:
+                releaseUserMemory();
+
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Supervisor memory") {
+                        kernel->releaseResource(element->resource, element);
+                        break;
+                    }
+                }
+
+                ++step;
+                break;
+
+            case 17: {
+                Resource *resource = kernel->createResource(this, "Task in drum", 0);
+                ResElement *element = new ResElement;
+                element->sender = this;
+                resource->list->add(element);
+
+                ++step;
+                break;
+            }
+
+            case 18:
+                kernel->requestResource(this, "Nonexistent");
+                ++step;
                 break;
         }
     }
-}
+};
 
 class MainProc : public Process{
+    private:
+    RamManager &ramManager;
+    RAM &ram;
+    CPU &cpu;
+    HardDrive &hardDrive;
+    ChannelDevice &channelDevice;
+
     public:
-    MainProc(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
+    ResElement *task = NULL;
+    MainProc(Kernel *kernel, int id, string userName, int priority, Process *parent, 
+                RamManager &ramManager, RAM &ram, CPU &cpu, HardDrive &hardDrive, ChannelDevice &channelDevice) 
+                : Process(kernel, id, userName, priority, parent), ramManager(ramManager), ram(ram),
+                cpu(cpu), hardDrive(hardDrive), channelDevice(channelDevice) {}
 
     ~MainProc(){
 
@@ -176,70 +622,124 @@ class MainProc : public Process{
 
     void executeStep(){
         switch(step){
-            case 1:
+            case 1: {
+                ++step;
+                kernel->requestResource(this, "Task in drum");
                 break;
-            case 2:
+            }
+            case 2:{
+                task = ownedRes.back();
+                ownedRes.pop_back();
+
+                if(task->data != NULL) step = 3;
+                else step = 4;
                 break;
+            }
+            case 3: {
+                JobGovernor *jobGovernor = new JobGovernor(kernel, 0, "JobGovernor", 80, this, ramManager, ram, cpu, hardDrive, channelDevice);
+                task->owner = jobGovernor;
+                jobGovernor->ownedRes.push_back(task);
+
+                children->add(jobGovernor);
+                kernel->addProcess(jobGovernor);
+
+                step = 1;
+                break;
+            }
+            case 4: {
+                kernel->destroyProcess(task->sender);
+                delete task;
+
+                step = 1;
+                break;
+            }
         }
     }
-}
+};
 
-class JobGovernor : public Process{
+class ChannelDeviceProc : public Process{
+    private:
+    ChannelDevice &channelDevice;
+    CPU &cpu;
+    Process *currentSender = NULL;
+
     public:
-    JobGovernor(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
+    ChannelDeviceProc(Kernel *kernel, int id, string userName, int priority, Process *parent, ChannelDevice &channelDevice, CPU &cpu) 
+                : Process(kernel, id, userName, priority, parent), channelDevice(channelDevice), cpu(cpu) {}
 
-    ~JobGovernor(){
+    ~ChannelDeviceProc(){
 
     }
 
     void executeStep(){
         switch(step){
             case 1:
+                kernel->requestResource(this, "Task for ChannelDevice");
+                ++step;
                 break;
-            case 2:
+            case 2:{
+                auto oldMode = cpu.MODE;
+                cpu.MODE = CPU::SUPERVISOR;
+
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Task for ChannelDevice") {
+                        Resource *resource = element->resource;
+
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+                        
+                        channelDevice.SB = data[0];
+                        channelDevice.DB = data[1];
+                        channelDevice.OF = data[2];
+                        channelDevice.SN = data[3];
+                        channelDevice.ID = data[4];
+                        channelDevice.ST = static_cast<uint8_t>(data[5]);
+                        channelDevice.DT = static_cast<uint8_t>(data[6]);
+
+                        uint8_t instruction[4] = {'X', 'C', 'H', 'G'};
+                        cpu.executeInstruction(instruction);
+
+                        kernel->destroyResource(resource);
+                        break;
+                    }
+                }
+
+                cpu.MODE = oldMode;
+                ++step;
                 break;
+            }
+            case 3: {
+                ResElement *channelResource = NULL;
+
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Channel device") {
+                        channelResource = element;
+                        currentSender = element->sender;
+                        break;
+                    }
+                }
+
+                if (channelResource != NULL){
+                    kernel->releaseResource(channelResource->resource, channelResource);
+                }
+
+                ++step;
+                break;
+            }
+            case 4: {
+                uint32_t *channelDeviceRegisters = new uint32_t[7] {channelDevice.SB, channelDevice.DB, 
+                    channelDevice.OF, channelDevice.SN, channelDevice.ID, channelDevice.ST, channelDevice.DT};
+                Resource *resource = kernel->createResource(this, "From ChannelDevice");
+                ResElement *element = new ResElement;
+                element->data = channelDeviceRegisters;
+                element->receiver = currentSender;
+                resource->list->add(element);
+
+                step = 1;
+                break;
+            }
         }
     }
-}
-
-class ChannelDevice : public Process{
-    public:
-    ChannelDevice(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
-
-    ~ChannelDevice(){
-
-    }
-
-    void executeStep(){
-        switch(step){
-            case 1:
-                break;
-            case 2:
-                break;
-        }
-    }
-}
-
-class VirtualMachine : public Process{
-    public:
-    VirtualMachine(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
-
-    ~VirtualMachine(){
-
-    }
-
-    void executeStep(){
-        switch(step){
-            case 1:
-                break;
-            case 2:
-                break;
-        }
-    }
-}
+};
 
 class Interrupt : public Process{
     public:
@@ -296,7 +796,7 @@ class Interrupt : public Process{
             }
         }
     }
-}
+};
 
 class PrintLine : public Process{
     public:
@@ -317,7 +817,7 @@ class PrintLine : public Process{
                 break;
             }
             case 2: {
-                ResElement line = ownedRes.back();
+                ResElement *line = ownedRes.back();
                 ownedRes.pop_back();
 
                 string *text = (string*)line->data;
@@ -335,9 +835,18 @@ class PrintLine : public Process{
 
 
 class StartStop : public Process{
+    private:
+    ChannelDevice &channelDevice;
+    CPU &cpu;
+    RamManager &ramManager;
+    RAM &ram;
+    HardDrive &hardDrive;
+
     public:
-    StartStop(Kernel *kernel, int id, string userName, int priority, Process *parent) 
-                : Process(kernel, id, userName, priority, parent) {}
+    StartStop(Kernel *kernel, int id, string userName, int priority, Process *parent, 
+                ChannelDevice &channelDevice, CPU &cpu, RamManager &ramManager, RAM &ram, HardDrive &hardDrive) 
+                : Process(kernel, id, userName, priority, parent), channelDevice(channelDevice), cpu(cpu),
+                ramManager(ramManager), ram(ram), hardDrive(hardDrive) {}
 
     ~StartStop(){
 
@@ -351,20 +860,20 @@ class StartStop : public Process{
                 kernel->createResource(this, "Channel device", 1);
                 ++step;
                 break;
-            case 2:
+            case 2: {
                 ReadFromInterface *readFromInterface = new ReadFromInterface(kernel, 0, "ReadFromInterface", 99, this);
                 children->add(readFromInterface);
                 kernel->addProcess(readFromInterface);
 
-                JCL *jcl = new JCL(kernel, 0, "JCL", 99, this);
+                JCL *jcl = new JCL(kernel, 0, "JCL", 99, this, ram);
                 children->add(jcl);
                 kernel->addProcess(jcl);
                 
-                ChannelDevice *channelDevice = new ChannelDevice(kernel, 0, "ChannelDevice", 99, this);
-                children->add(channelDevice);
-                kernel->addProcess(channelDevice);
+                ChannelDeviceProc *channelDeviceProc = new ChannelDeviceProc(kernel, 0, "ChannelDevice", 99, this, channelDevice, cpu);
+                children->add(channelDeviceProc);
+                kernel->addProcess(channelDeviceProc);
 
-                MainProc *mainProc = new MainProc(kernel, 0, "MainProc", 99, this);
+                MainProc *mainProc = new MainProc(kernel, 0, "MainProc", 99, this, ramManager, ram, cpu, hardDrive, channelDevice);
                 children->add(mainProc);
                 kernel->addProcess(mainProc);
 
@@ -378,6 +887,7 @@ class StartStop : public Process{
 
                 ++step;
                 break;
+            }
             case 3:
                 kernel->requestResource(this, "MOS end");
                 ++step;
@@ -387,7 +897,7 @@ class StartStop : public Process{
                 ownedRes.pop_back();
 
                 while(!children->processes.empty()){
-                    kernel->destroyProcess(children-processes.back());
+                    kernel->destroyProcess(children->processes.back());
                 }
                 ++step;
                 break;
@@ -400,4 +910,21 @@ class StartStop : public Process{
 
         }
     }
-}
+};
+
+class Idle : public Process{
+    public:
+    Idle(Kernel *kernel, int id, string userName, int priority, Process *parent) 
+                : Process(kernel, id, userName, priority, parent) {}
+
+    ~Idle(){
+
+    }
+
+    void executeStep(){
+        switch(step){
+            case 1:
+                break;
+        }
+    }
+};

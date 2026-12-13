@@ -1,7 +1,10 @@
+#pragma once
+
 #include <vector>
 #include <string>
 #include <algorithm>
 #include <cstdint>
+#include "RM.hpp"
 #include "Resources.hpp"
 
 using namespace std;
@@ -160,20 +163,6 @@ class Kernel{
         blockedProc = new ProcessList(this);
     }
 
-    Process* createProcess(string name, int priority, Process *parent) {
-        Process *process = new Process(this, nextProcessID, name, priority, parent);
-        ++nextProcessID;
-
-        processes->add(process);
-        readyProc->add(process);
-
-        if (parent != NULL){
-            parent->children->add(process);
-        }
-
-        return process;
-    }
-
     void addProcess(Process *process) {
         if (process == NULL) {
             return;
@@ -205,9 +194,9 @@ class Kernel{
             Resource *resource = resources->find(process->blockedFor);
 
             if (resource != NULL) {
-                resource->blockedProcesses.erase(
-                    remove(resource->blockedProcesses.begin(), resource->blockedProcesses.end(), process),
-                    resource->blockedProcesses.end()
+                resource->waitingProc.erase(
+                    remove(resource->waitingProc.begin(), resource->waitingProc.end(), process),
+                    resource->waitingProc.end()
                 );
             }
         }
@@ -281,7 +270,7 @@ class Kernel{
         schedule();
     }
 
-    Resource* createResource(Process *creator, string name) {
+    Resource* createResource(Process *creator, string name, int initialElements = 1) {
         Resource *resource = new Resource;
 
         resource->id = nextResourceID;
@@ -309,7 +298,7 @@ class Kernel{
             Process *process = blockedProcesses[i];
 
             if (process->blockedFor == name) {
-                resource->blockedProcesses.push_back(process);
+                resource->waitingProc.push_back(process);
                 blockedProcesses.erase(blockedProcesses.begin() + i);
             }
             else {
@@ -327,9 +316,9 @@ class Kernel{
             return;
         }
 
-        while (!resource->blockedProcesses.empty()) {
-            Process *process = resource->blockedProcesses.back();
-            resource->blockedProcesses.pop_back();
+        while (!resource->waitingProc.empty()) {
+            Process *process = resource->waitingProc.back();
+            resource->waitingProc.pop_back();
 
             auto current = blockedProcesses.begin();
 
@@ -388,14 +377,14 @@ class Kernel{
         }
 
         if (resource != NULL) {
-            auto current = resource->blockedProcesses.begin();
+            auto current = resource->waitingProc.begin();
 
-            while (current != resource->blockedProcesses.end() &&
+            while (current != resource->waitingProc.end() &&
                 (*current)->priority >= process->priority) {
                 ++current;
             }
 
-            resource->blockedProcesses.insert(current, process);
+            resource->waitingProc.insert(current, process);
         }
         else {
             auto current = blockedProcesses.begin();
@@ -434,8 +423,8 @@ class Kernel{
     void allocateResource(Resource *resource) {
         bool allocated = false;
 
-        while (!resource->blockedProcesses.empty() && resource->list->count > 0) {
-            Process *process = resource->blockedProcesses[0];
+        while (!resource->waitingProc.empty() && resource->list->count > 0) {
+            Process *process = resource->waitingProc[0];
             ResElement *element = NULL;
 
             for (ResElement *current : resource->list->element) {
@@ -462,7 +451,7 @@ class Kernel{
 
             process->ownedRes.push_back(element);
 
-            resource->blockedProcesses.erase(resource->blockedProcesses.begin());
+            resource->waitingProc.erase(resource->waitingProc.begin());
 
             process->blockedFor = "";
 
@@ -480,6 +469,16 @@ class Kernel{
 
         if (allocated) {
             schedule();
+        }
+    }
+
+    void transferResource(Process *from, Process *to, ResElement *element) {
+        auto it = find(from->ownedRes.begin(), from->ownedRes.end(), element);
+
+        if (it != from->ownedRes.end()) {
+            from->ownedRes.erase(it);
+            element->owner = to;
+            to->ownedRes.push_back(element);
         }
     }
 

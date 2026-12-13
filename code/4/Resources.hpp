@@ -1,4 +1,9 @@
+#pragma once
+
+#include <string>
 #include <vector>
+#include <algorithm>
+
 using namespace std;
 
 class Process;
@@ -39,7 +44,7 @@ class ResourceList{
     }
 
     void remove(Resource *resource) {
-        auto index = find(resources.begin(), resources.end(), resource);
+        auto index = std::find(resources.begin(), resources.end(), resource);
 
         if (index != resources.end()) {
             resources.erase(index);
