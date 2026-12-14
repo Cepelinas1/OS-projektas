@@ -471,6 +471,18 @@ class Kernel{
                 blockedProc->remove(process);
                 process->state = READY;
                 readyProc->add(process);
+
+                cout << "\nUNBLOCKED PROCESS: " << process->userName
+                    << ", ID: " << process->id
+                    << ", STATE: " << process->state
+                    << ", STEP: " << process->step
+                    << "\nReady queue:\n";
+
+                for (Process *p : readyProc->processes) {
+                    cout << p->userName << " ID=" << p->id
+                        << " STEP=" << p->step
+                        << " STATE=" << p->state << "\n";
+                }
             }
             else if (process->state == BLOCKSTOP) {
                 process->state = READYSTOP;
@@ -494,29 +506,49 @@ class Kernel{
         }
     }
 
-    void schedule(){
+    void schedule() {
         Process *cur = currentProcess;
 
-        if(cur != NULL) {
+        cout << "\n--- SCHEDULER ---\n";
+
+        if (cur != NULL) {
+            cout << "Current: " << cur->userName
+                << " ID=" << cur->id
+                << " STEP=" << cur->step
+                << " STATE=" << cur->state << "\n";
+
             cur->savedRegisters->save(realMachine);
             runProc->remove(cur);
 
-            if(cur->state == BLOCK) {
+            if (cur->state == BLOCK) {
                 blockedProc->add(cur);
             }
-
-            else if(cur->state == RUN){
+            else if (cur->state == RUN) {
                 cur->state = READY;
                 readyProc->add(cur);
             }
         }
 
-        if(readyProc->count == 0){
+        cout << "Ready queue:\n";
+
+        for (Process *p : readyProc->processes) {
+            cout << p->userName << " ID=" << p->id
+                << " STEP=" << p->step
+                << " STATE=" << p->state << "\n";
+        }
+
+        if (readyProc->count == 0) {
+            cout << "No READY processes!\n";
             currentProcess = NULL;
             return;
         }
 
         Process *next = readyProc->processes[0];
+
+        cout << "Selecting: " << next->userName
+            << " ID=" << next->id
+            << " STEP=" << next->step << "\n";
+
         readyProc->remove(next);
         next->state = RUN;
         next->savedRegisters->load(realMachine);

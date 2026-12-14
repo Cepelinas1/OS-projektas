@@ -9,8 +9,7 @@
 using namespace std;
 
 void interruptHandler(uint8_t PI, uint8_t SI, uint16_t address) {
-    // The VM wrapper handles VM interrupts.
-    // This callback is retained for the CPU constructor.
+    
 }
 
 RAM ram;
@@ -26,7 +25,6 @@ int main() {
 
     Kernel kernel(&cpu);
 
-    // Create the OS.
     StartStop *startStop = new StartStop(
         &kernel, 0, "StartStop", 100, nullptr,
         channelDevice, cpu, ramManager, ram, hardDrive
@@ -34,7 +32,6 @@ int main() {
 
     kernel.addProcess(startStop);
 
-    // Start the scheduler.
     kernel.schedule();
 
     cout << "MOS started." << endl;

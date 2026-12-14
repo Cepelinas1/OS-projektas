@@ -393,7 +393,6 @@ public:
                 break;
 
             case 2: {
-                // Read the validated program information.
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "Task in drum") {
                         uint32_t *data = static_cast<uint32_t*>(element->data);
@@ -409,19 +408,9 @@ public:
                     }
                 }
 
-                // Transfer the supervisor-memory reservation to this process.
                 transferSupervisorMemory();
 
-                // Ask ChannelDevice to copy the program into user memory.
-                uint32_t *data = new uint32_t[7] {
-                    4,                  // SB: supervisor memory address
-                    0,                  // DB: user memory address
-                    0,                  // OF
-                    programSize - 4,    // SN: program size without header
-                    0,                  // ID
-                    ChannelDevice::SUPERVISORMEM,
-                    ChannelDevice::USERMEM
-                };
+                uint32_t *data = new uint32_t[7] {4, 0, 0, programSize - 4, 0, ChannelDevice::SUPERVISORMEM, ChannelDevice::USERMEM};
 
                 Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
                 ResElement *element = new ResElement;
@@ -440,7 +429,6 @@ public:
                 break;
 
             case 4: {cout<<"\nGOT HERE DUMBASS\n";
-                // Consume the ChannelDevice response.
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "From ChannelDevice") {
                         Resource *resource = element->resource;
@@ -454,7 +442,6 @@ public:
                     }
                 }
 
-                // Allocate the page-table block and all 16 user-memory blocks.
                 if (!ramManager.assign(blocks, 17)) {
                     cout << "Not enough physical memory for VM." << endl;
                     step = 15;
@@ -466,11 +453,9 @@ public:
             }
 
             case 5: {
-                // Create the actual virtual machine.
                 vm = new VirtualMachine(cpu, ram, blocks, hardDrive, channelDevice);
                 vm->setIC(entryPoint * 4);
 
-                // Create the simulated OS process for the VM.
                 vmProcess = new VMProcess(kernel, 0, "VirtualMachine", 70, this, vm);
 
                 children->add(vmProcess);
@@ -486,7 +471,6 @@ public:
                 break;
 
             case 7:
-                // Stop the VM while its interrupt is being handled.
                 if (vmProcess != NULL) {
                     vmProcess->state = BLOCK;
                 }
@@ -527,8 +511,7 @@ public:
                 break;
 
             case 11:
-                // The interrupt handler prepares the ChannelDevice request.
-                // The actual request must be supplied by the interrupt handler.
+                // TODO - Interrupt handling?
                 ++step;
                 break;
 
