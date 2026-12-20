@@ -67,6 +67,7 @@ class Process{
     vector<ResElement*> ownedRes;
     ProcessState state;
     int priority = 1;
+    int basePriority;
     Process *parent = NULL;
     ProcessList *children = NULL;
     Kernel *kernel = NULL;
@@ -128,7 +129,7 @@ class ProcessList{
 };
 
 Process::Process(Kernel *kernel, int id, string userName, int priority, Process *parent)
-            : kernel(kernel), id(id), userName(userName), priority(priority), parent(parent) {
+            : kernel(kernel), id(id), userName(userName), priority(priority), basePriority(priority), parent(parent) {
     state = READY;
     step = 1;
 
@@ -460,16 +461,6 @@ class Kernel{
                 }
             }
 
-            cout << "\nALLOCATING RESOURCE: " << resource->name
-                << ", ELEMENT COUNT: " << resource->list->count << endl;
-
-            for (ResElement *e : resource->list->element) {
-                cout << "  ELEMENT: " << e
-                    << ", DATA: " << e->data
-                    << ", RECEIVER: " << e->receiver
-                    << ", OWNER: " << e->owner << endl;
-            }
-
             if (element == NULL) {
                 break;
             }
@@ -495,18 +486,6 @@ class Kernel{
                 blockedProc->remove(process);
                 process->state = READY;
                 readyProc->add(process);
-
-                cout << "\nUNBLOCKED PROCESS: " << process->userName
-                    << ", ID: " << process->id
-                    << ", STATE: " << process->state
-                    << ", STEP: " << process->step
-                    << "\nReady queue:\n";
-
-                for (Process *p : readyProc->processes) {
-                    cout << p->userName << " ID=" << p->id
-                        << " STEP=" << p->step
-                        << " STATE=" << p->state << "\n";
-                }
             }
             else if (process->state == BLOCKSTOP) {
                 process->state = READYSTOP;
@@ -533,14 +512,7 @@ class Kernel{
     void schedule() {
         Process *cur = currentProcess;
 
-        // cout << "\n--- SCHEDULER ---\n";
-
         if (cur != NULL) {
-            // cout << "Current: " << cur->userName
-            //     << " ID=" << cur->id
-            //     << " STEP=" << cur->step
-            //     << " STATE=" << cur->state << "\n";
-
             cur->savedRegisters->save(realMachine);
             runProc->remove(cur);
 
@@ -548,30 +520,26 @@ class Kernel{
                 blockedProc->add(cur);
             }
             else if (cur->state == RUN) {
+                cur->priority = max(cur->basePriority - 1, cur->priority - 1);
                 cur->state = READY;
                 readyProc->add(cur);
             }
         }
 
-        // cout << "Ready queue:\n";
-
-        for (Process *p : readyProc->processes) {
-            // cout << p->userName << " ID=" << p->id
-            //     << " STEP=" << p->step
-            //     << " STATE=" << p->state << "\n";
-        }
-
         if (readyProc->count == 0) {
-            // cout << "No READY processes!\n";
             currentProcess = NULL;
             return;
         }
 
-        Process *next = readyProc->processes[0];
+        for (Process *p : readyProc->processes) {
+            if (p->priority < p->basePriority) {
+                ++p->priority;
+            }
+        }
 
-        // cout << "Selecting: " << next->userName
-        //     << " ID=" << next->id
-        //     << " STEP=" << next->step << "\n";
+        sort(readyProc->processes.begin(), readyProc->processes.end(), [](Process *a, Process *b) {return a->priority > b->priority;});
+
+        Process *next = readyProc->processes[0];
 
         readyProc->remove(next);
         next->state = RUN;

@@ -62,7 +62,7 @@ class ReadFromInterface : public Process{
                 uint32_t name2;
 
                 while(1){
-                    cout << "Type the name of a program: ";
+                    cout << "\nType the name of a program: ";
                     string input;
                     cin >> input;
 
@@ -440,7 +440,7 @@ public:
             case 2: {
                 if (!ramManager.assign(blocks, 17)) {
                     cout << "Not enough physical memory for VM." << endl;
-                    step = 15;
+                    step = 8;
                     break;
                 }
 
@@ -530,26 +530,12 @@ public:
             case 7: {
                 if (vmProcess != NULL) {
                     kernel->stopProcess(vmProcess);
-                    cout<< "\n Process state: " << vmProcess->state << "\n";
-                }
-
-                cout << "\nJOB GOVERNOR OWNED ELEMENTS:\n";
-
-                for (ResElement *e : ownedRes) {
-                    cout << "ELEMENT=" << e
-                        << " RESOURCE=" << (e->resource ? e->resource->name : "NULL")
-                        << " DATA=" << e->data
-                        << " OWNER=" << e->owner << endl;
                 }
 
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "From Interrupt") {
-                        cout << "JOB GOVERNOR DATA POINTER = " << element->data << endl;
-                        cout << "JOB GOVERNOR DATA VALUE = "
-                            << *static_cast<int*>(element->data) << endl;
                         int *data = static_cast<int*>(element->data);
                         interruptType = data[0];
-                        cout << "JOB GOVERNOR RECEIVED TYPE = " << interruptType << endl;
                         SI = vmProcess->savedRegisters->SI;
                         PI = vmProcess->savedRegisters->PI;
 
@@ -568,13 +554,38 @@ public:
                         break;
                     }
                 }
-                ++step;
-                ++step;
+                step = 9;
+                break;
+            }
+
+            case 8: {
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Task in drum") {
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+
+                        programSize = data[0];
+                        entryPoint = data[1];
+
+                        delete[] data;
+                        element->data = NULL;
+                        kernel->transferResource(element->owner, this, element);
+                        kernel->destroyResource(element->resource);
+                        break;
+                    }
+                }
+
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Supervisor memory") {
+                        kernel->releaseResource(element->resource, element);
+                        break;
+                    }
+                }
+
+                step = 15;
                 break;
             }
 
             case 9: {
-                cout << "\nGOT INTERRUPT: TI = " << static_cast<unsigned int>(vmProcess->savedRegisters->TI) << ", TYPE = " << interruptType << ", SI = " << static_cast<int>(vmProcess->savedRegisters->SI) <<"\n";
                 if (interruptType == 1) {
                     step = 15;
                 }
@@ -906,10 +917,6 @@ class Interrupt : public Process{
                 else{
                     interruptType = 3;
                 }
-                cout << "INTERRUPT PROCESS: PI = "
-                        << (int)vm->savedRegisters->PI
-                        << ", SI = " << (int)vm->savedRegisters->SI
-                        << ", assigned type = " << interruptType << endl;
                 ++step;
                 break;
             }
@@ -924,9 +931,6 @@ class Interrupt : public Process{
                 element->sender = this;
                 element->receiver = jobGovernor;
                 element->data = new int(interruptType);
-                cout << "INTERRUPT SENDING DATA = "
-                    << *static_cast<int*>(element->data) << endl;
-                cout << "DATA POINTER = " << element->data << endl;
                 resource->list->add(element);
                 kernel->allocateResource(resource);
 

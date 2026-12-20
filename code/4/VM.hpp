@@ -89,8 +89,8 @@ class VirtualMachine {
             data[6] = ChannelDevice::OUTPUT;
         }
         else if(SI == CPU::OPEN_FILE){
-            data[0] = ram.getWord(cpu.getPagingAddress(address)); cout << "\nFILENAME: " << data[0];
-            data[1] = ram.getWord(cpu.getPagingAddress(address + 4)); cout << " " << data[1] << "\n";
+            data[0] = ram.getWord(cpu.getPagingAddress(address));
+            data[1] = ram.getWord(cpu.getPagingAddress(address + 4));
             data[6] = ChannelDevice::DRIVE;
         }
         else if(SI == CPU::CLOSE_FILE){

@@ -760,10 +760,6 @@ class CPU{
     void run(){
         uint32_t instructionWord = ram.getWord(getPagingAddress(IC));
         uint8_t instruction[4] = {(instructionWord >> 24) & 0xFF, (instructionWord >> 16) & 0xFF, (instructionWord >> 8) & 0xFF, instructionWord & 0xFF};
-        cout<<"\n Instruction: ";
-        for(char i : instruction){
-            cout << i;
-        }cout<<"\n";
         executeInstruction(instruction);
     }
 };
