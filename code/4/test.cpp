@@ -21,29 +21,26 @@ CPU cpu(ram, channelDevice, interruptHandler);
 RamManager ramManager;
 
 int main() {
+    channelDevice.setCPU(cpu);
     cpu.MODE = CPU::SUPERVISOR;
 
     Kernel kernel(&cpu);
 
-    StartStop *startStop = new StartStop(
-        &kernel, 0, "StartStop", 100, nullptr,
-        channelDevice, cpu, ramManager, ram, hardDrive
-    );
+    StartStop *startStop = new StartStop(&kernel, 0, "StartStop", 100, nullptr, channelDevice, cpu, ramManager, ram, hardDrive);
 
     kernel.addProcess(startStop);
 
     kernel.schedule();
 
     cout << "MOS started." << endl;
-    cout << "Enter a program name when requested." << endl;
+    cout << "Type l to lauch program, c to shutdown MOS" << endl;
 
     while (kernel.processes->count > 0) {
         // Keyboard input for ReadFromInterface.
         if (_kbhit()) {
             char input = _getch();
 
-            Resource *resource =
-                kernel.resources->find("From user interface");
+            Resource *resource = kernel.resources->find("From user interface");
 
             if (resource != NULL) {
                 ResElement *element = new ResElement;

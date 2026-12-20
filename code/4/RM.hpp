@@ -760,6 +760,10 @@ class CPU{
     void run(){
         uint32_t instructionWord = ram.getWord(getPagingAddress(IC));
         uint8_t instruction[4] = {(instructionWord >> 24) & 0xFF, (instructionWord >> 16) & 0xFF, (instructionWord >> 8) & 0xFF, instructionWord & 0xFF};
+        cout<<"\n Instruction: ";
+        for(char i : instruction){
+            cout << i;
+        }cout<<"\n";
         executeInstruction(instruction);
     }
 };
@@ -781,6 +785,7 @@ inline void ChannelDevice::run(){
         }
     }
     else if(ST == USERMEM && DT == OUTPUT){
+        cout << "OUTPUT : ";
         for(uint32_t i = 0; i < SN; ++i){
             uint8_t value = ram.getByte(cpu->getPagingAddress(SB + i));
             output.print(&value, 1);
@@ -821,6 +826,7 @@ inline void ChannelDevice::run(){
         // NOT USED
     }
     else if(ST == INPUT && DT == USERMEM){
+        cout << "INPUT " << SN << " SYMBOLS: ";
         for(uint32_t i = 0; i < SN; ++i){
             ram.setByte(cpu->getPagingAddress(DB + i), input.readByte());
         }

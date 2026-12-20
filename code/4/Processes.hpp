@@ -347,6 +347,20 @@ class Kernel{
 
         resource->list->element.clear();
 
+        for (Process *process : processes->processes) {
+            for (auto it = process->ownedRes.begin(); it != process->ownedRes.end();) {
+                ResElement *element = *it;
+
+                if (element->resource == resource) {
+                    it = process->ownedRes.erase(it);
+                    delete element;
+                }
+                else {
+                    ++it;
+                }
+            }
+        }
+
         if (resource->creator != NULL) {
             vector<Resource*> &created = resource->creator->createdRes;
 
@@ -358,7 +372,7 @@ class Kernel{
         delete resource->list;
         delete resource;
 
-        schedule();
+        //schedule();
     }
 
     bool requestResource(Process *process, string resourceName) {
@@ -446,6 +460,16 @@ class Kernel{
                 }
             }
 
+            cout << "\nALLOCATING RESOURCE: " << resource->name
+                << ", ELEMENT COUNT: " << resource->list->count << endl;
+
+            for (ResElement *e : resource->list->element) {
+                cout << "  ELEMENT: " << e
+                    << ", DATA: " << e->data
+                    << ", RECEIVER: " << e->receiver
+                    << ", OWNER: " << e->owner << endl;
+            }
+
             if (element == NULL) {
                 break;
             }
@@ -509,13 +533,13 @@ class Kernel{
     void schedule() {
         Process *cur = currentProcess;
 
-        cout << "\n--- SCHEDULER ---\n";
+        // cout << "\n--- SCHEDULER ---\n";
 
         if (cur != NULL) {
-            cout << "Current: " << cur->userName
-                << " ID=" << cur->id
-                << " STEP=" << cur->step
-                << " STATE=" << cur->state << "\n";
+            // cout << "Current: " << cur->userName
+            //     << " ID=" << cur->id
+            //     << " STEP=" << cur->step
+            //     << " STATE=" << cur->state << "\n";
 
             cur->savedRegisters->save(realMachine);
             runProc->remove(cur);
@@ -529,25 +553,25 @@ class Kernel{
             }
         }
 
-        cout << "Ready queue:\n";
+        // cout << "Ready queue:\n";
 
         for (Process *p : readyProc->processes) {
-            cout << p->userName << " ID=" << p->id
-                << " STEP=" << p->step
-                << " STATE=" << p->state << "\n";
+            // cout << p->userName << " ID=" << p->id
+            //     << " STEP=" << p->step
+            //     << " STATE=" << p->state << "\n";
         }
 
         if (readyProc->count == 0) {
-            cout << "No READY processes!\n";
+            // cout << "No READY processes!\n";
             currentProcess = NULL;
             return;
         }
 
         Process *next = readyProc->processes[0];
 
-        cout << "Selecting: " << next->userName
-            << " ID=" << next->id
-            << " STEP=" << next->step << "\n";
+        // cout << "Selecting: " << next->userName
+        //     << " ID=" << next->id
+        //     << " STEP=" << next->step << "\n";
 
         readyProc->remove(next);
         next->state = RUN;
