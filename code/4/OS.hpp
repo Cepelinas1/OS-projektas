@@ -113,10 +113,33 @@ class ReadFromInterface : public Process{
                         currentFileID = data[4];
                         currentFileSize = data[3];
 
+                        delete[] data;
+                        element->data = NULL;
+
                         kernel->transferResource(element->owner, this, element);
                         kernel->destroyResource(element->resource);
                         break;
                     }
+                }
+
+                if(currentFileID == UINT32_MAX){
+                    uint32_t *error = new uint32_t(4);
+
+                    Resource *errorResource = kernel->createResource(this, "Line in memory", 0);
+                    ResElement *errorElement = new ResElement;
+                    errorElement->data = error;
+                    errorResource->list->add(errorElement);
+                    kernel->allocateResource(errorResource);
+                    
+                    for (ResElement *element : ownedRes) {
+                        if (element->resource->name == "Supervisor memory") {
+                            kernel->releaseResource(element->resource, element);
+                            break;
+                        }
+                    }
+
+                    step = 1;
+                    break;
                 }
 
                 kernel->requestResource(this, "Channel device");
@@ -142,6 +165,8 @@ class ReadFromInterface : public Process{
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "From ChannelDevice") {
                         Resource *resource = element->resource;
+                        delete[] element->data;
+                        element->data = NULL;
                         kernel->transferResource(element->owner, this, element);
                         kernel->destroyResource(resource);
                         break;
@@ -233,14 +258,13 @@ public:
                 break;
 
             case 5: {
-                string *message = new string(
-                    "Trūksta pirmos instrukcijos adreso vartotojo programoje"
-                );
+                uint32_t *data = new uint32_t(1);
 
                 Resource *resource = kernel->createResource(this, "Line in memory", 0);
                 ResElement *element = new ResElement;
-                element->data = message;
+                element->data = data;
                 resource->list->add(element);
+                kernel->allocateResource(resource);
 
                 step = 6;
                 break;
@@ -328,6 +352,14 @@ public:
             }
 
             case 13:
+                uint32_t *error = new uint32_t(2);
+
+                Resource *errorResource = kernel->createResource(this, "Line in memory", 0);
+                ResElement *errorElement = new ResElement;
+                errorElement->data = error;
+                errorResource->list->add(errorElement);
+                kernel->allocateResource(errorResource);
+
                 for (ResElement *element : ownedRes) {
                     if (element->resource->name == "Task in supervisor memory") {
                         kernel->transferResource(element->owner, this, element);
@@ -439,7 +471,13 @@ public:
 
             case 2: {
                 if (!ramManager.assign(blocks, 17)) {
-                    cout << "Not enough physical memory for VM." << endl;
+                    uint32_t *error = new uint32_t(3);
+
+                    Resource *errorResource = kernel->createResource(this, "Line in memory", 0);
+                    ResElement *errorElement = new ResElement;
+                    errorElement->data = error;
+                    errorResource->list->add(errorElement);
+                    kernel->allocateResource(errorResource);
                     step = 8;
                     break;
                 }
@@ -655,7 +693,13 @@ public:
                             uint32_t id = data[4];
 
                             if(id == UINT32_MAX || id >= 16){
-                                cout << "File not found." << endl;
+                                uint32_t *error = new uint32_t(4);
+                                Resource *errorResource = kernel->createResource(this, "Line in memory", 0);
+                                ResElement *errorElement = new ResElement;
+                                errorElement->data = error;
+                                errorResource->list->add(errorElement);
+                                kernel->allocateResource(errorResource);
+                                
                                 vmProcess->savedRegisters->R1 = UINT32_MAX;
                             }
                             else{
@@ -942,6 +986,8 @@ class Interrupt : public Process{
 };
 
 class PrintLine : public Process{
+    private:
+    uint32_t code = 0;
     public:
     ResElement *line = NULL;
 
@@ -960,15 +1006,55 @@ class PrintLine : public Process{
                 break;
             }
             case 2: {
-                ResElement *line = ownedRes.back();
-                ownedRes.pop_back();
-
-                string *text = (string*)line->data;
-                cout << *text << endl;
-
-                delete text;
-                delete line;
-
+                ++step;
+                kernel->requestResource(this, "Channel device");
+                break;
+            }
+            case 3: {
+                for (ResElement *element : ownedRes){
+                    if (element->resource->name == "Line in memory"){
+                        uint32_t *data = static_cast<uint32_t*>(element->data);
+                        code = *data;
+                        delete data;
+                        element->data = NULL;
+                        ownedRes.erase(remove(ownedRes.begin(), ownedRes.end(), element), ownedRes.end());
+                        delete element;
+                        break;
+                    }
+                }
+                uint32_t *regs = new uint32_t[8] {code, 0, 0, 0, 0, 0, ChannelDevice::OUTPUT, 0};
+                Resource *resource = kernel->createResource(this, "Task for ChannelDevice", 0);
+                ResElement *element = new ResElement;
+                element->data = regs;
+                element->sender = this;
+                resource->list->add(element);
+                kernel->allocateResource(resource);
+                ++step;
+                break;
+            }
+            case 4: {
+                ++step;
+                kernel->requestResource(this, "From ChannelDevice");
+                break;
+            }
+            case 5:{
+                for (ResElement *element : ownedRes){
+                    if (element->resource->name == "From ChannelDevice"){
+                        Resource *resource = element->resource;
+                        delete[] static_cast<uint32_t*>(element->data);
+                        element->data = NULL;
+                        kernel->transferResource(element->owner, this, element);
+                        kernel->destroyResource(resource);
+                        break;
+                    }
+                }
+                for (ResElement *element : ownedRes) {
+                    if (element->resource->name == "Line in memory") {
+                        kernel->transferResource(element->owner, this, element);
+                        kernel->destroyResource(element->resource);
+                        break;
+                    }
+                }
                 step = 1;
                 break;
             }

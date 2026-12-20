@@ -851,4 +851,23 @@ inline void ChannelDevice::run(){
             drive.deleteFile(ID);
         }
     }
+    else if(ST == 0 && DT == OUTPUT){
+        switch(SB){
+            case 1:
+                cout<<"\nERROR: Missing first instruction address in program!\n";
+                break;
+            case 2:
+                cout<<"\nERROR: No program to load!\n";
+                break;
+            case 3:
+                cout<<"\nERROR: Not enough memory for VM!\n";
+                break;
+            case 4:
+                cout<<"\nERROR: File not found!\n";
+                break;
+            default:
+                cout<<"\nUNDEFINED ERROR\n";
+                break;
+        }
+    }
 }
